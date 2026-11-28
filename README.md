@@ -78,6 +78,8 @@ its tab open to follow palette changes, or reimport after changing themes.
 Gmail receives `browser/gmail-theme.user.css` through the same workflow for
 its inbox, navigation, and compose UI; received email bodies retain a light
 reading surface. See [browser appearance](browser/README.md) for installation.
+Groovenet receives `browser/groovenet-theme.user.css` through the same Stylus
+workflow, mapping desktop colors onto its palette, accent, and status variables.
 Codex CLI uses its built-in `ansi` syntax theme while `terminal_themes` is
 configured, so code colors use the terminal's active ANSI palette.
 For running sessions, use `/theme` and select `ansi` once. Codex can still cache
@@ -1269,15 +1271,39 @@ setup rather than rerunning the copy-based GUI installers, which can replace
 links. Changes made in GUI Settings may also replace a settings link; check
 `./bootstrap.sh --packages herdr-app` afterward and reconcile with the checkout.
 
-The theme follows macOS appearance: Rosé Pine Dawn terminals in light mode and
-Rosé Pine Moon terminals in dark mode. Both themes keep the sidebar, tabs and
-other chrome dark. `settings.json` leaves `appearance` unset; `main-music` also
-sets the theme pair so an older saved theme pick cannot mask the setting.
-Herdr GUI is excluded from `themes/catalog.json` targets so `desktop-theme`
-does not replace this automatic pair. On another computer, sync this checkout
+The theme follows macOS appearance using the light/dark pair configured by
+`desktop-theme`. The default `main-music` layout's UI follows the same pair.
+`settings.json` leaves `appearance` unset; `main-music` also sets the generated
+theme pair. `desktop-theme` regenerates both appearances.
+On another computer, sync this checkout
 and Stow `herdr-app` on the computer running the GUI; the remote terminal host's
 appearance does not select the theme. macOS System Settings → Appearance
 controls switching (choose Auto for automatic switching).
+
+The optional `main-music-moon-sidebar` layout adds an **Always dark sidebar**
+setting while the workspace follows the light/dark pair:
+
+```sh
+herdr-app do layout.switch --name main-music-moon-sidebar
+# Return to the original layout:
+herdr-app do layout.switch --name main-music
+```
+
+Click **Dark sidebar: On/Off** in its footer, or run **Toggle always dark sidebar**
+from the command palette. It defaults to on and persists across restarts.
+When off, the sidebar follows the workspace palette again without changing
+layouts. The setting applies only to sidebar copies configured with
+`sidebar_theme`; the original `main-music` layout continues to follow the workspace.
+
+This uses personal `moon-agents` and `moon-chrome` clones plus the Spaces mod's
+optional `sidebar_theme` prop, set to `dotfiles-desktop-dark`. Each sidebar mod
+reads that theme's full resolved palette; without the prop it uses the active
+workspace theme. The sidebar's blocks fill their container with the chosen palette.
+The dark palette follows the selected desktop preset: Moon with Rosé Pine,
+Mocha with Catppuccin, and so on.
+The Agents sort popup inherits the sidebar palette; other app dialogs follow
+the workspace. Herdr updates the shipped mods separately, so these clones may
+need refreshing when upstream sidebar behavior changes.
 
 Terminals and UI use Maple Mono NF at 13px with Option acting as Alt.
 Cmd-[ toggles the sidebar; Ctrl-Option-1..9 selects spaces;
