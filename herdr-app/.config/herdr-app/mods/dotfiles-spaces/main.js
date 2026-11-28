@@ -5,7 +5,8 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, appHome, home, readTextFile } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, layout, appHome, home, readTextFile } from "herdr";
+import { sidebarTheme as theme } from "./sidebar-theme.js";
 
 import { clean, ticketFor, repoPath, iconFor, badgeFor, foldRows, reviewFor } from "./model.js";
 

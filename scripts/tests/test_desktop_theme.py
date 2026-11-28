@@ -216,6 +216,45 @@ class DesktopThemeTests(unittest.TestCase):
                 self.assertNotIn(config, result)
                 self.assertEqual(config.read_bytes(), original)
 
+    def test_groovenet_exports_readable_semantic_colors_for_every_palette(self):
+        def contrast(a, b):
+            low, high = sorted((THEME['luminance'](a), THEME['luminance'](b)))
+            return (high + 0.05) / (low + 0.05)
+        for key in PRESETS:
+            with self.subTest(palette=key):
+                theme = THEME['palette'](ROOT, key)
+                colors = theme['colors']
+                result = THEME['render'](ROOT, theme, ['groovenet'])
+                style = result[ROOT / 'browser/groovenet-theme.user.css']
+                self.assertIn('@-moz-document domain("groovenet.home.arpa")', style)
+                self.assertIn('html:root[data-palette]', style)
+                self.assertIn('color-scheme: ' + THEME['appearance'](colors), style)
+                tokens = dict(re.findall(r'--gn-([\w-]+): (#[0-9a-f]{6}) !important;', style))
+                self.assertEqual(tokens['ground'], colors['background'])
+                self.assertEqual(tokens['surface'], colors['panel'])
+                self.assertEqual(tokens['accent-solid'], colors['accent'])
+                self.assertGreaterEqual(contrast(tokens['accent-contrast'], tokens['accent-solid']), 4.5)
+                for bg in ('ground', 'surface'):
+                    self.assertGreaterEqual(contrast(tokens['ink-muted'], tokens[bg]), 4.5)
+                for prefix in ('accent', 'status-missing', 'status-analysis', 'status-genre', 'status-success'):
+                    for bg in ('ground', 'surface', prefix + '-subtle'):
+                        self.assertGreaterEqual(contrast(tokens[prefix + '-fg'], tokens[bg]), 4.5)
+
+    def test_groovenet_pair_follows_app_mode_independently_of_shared_palette(self):
+        pair = {'light': 'rose-pine-dawn', 'dark': 'rose-pine-moon'}
+        result = THEME['render'](ROOT, THEME['palette'](ROOT, 'nord'), ['groovenet'],
+                                 terminal_themes=pair)
+        style = result[ROOT / 'browser/groovenet-theme.user.css']
+        blocks = re.findall(r'html:root\[data-palette\]([^\s]*) \{([^}]+)\}', style)
+        self.assertEqual(len(blocks), 2)
+        for selector, body in blocks:
+            mode = 'dark' if selector == '.dark' else 'light'
+            self.assertEqual(selector, '.dark' if mode == 'dark' else ':not(.dark)')
+            colors = THEME['palette'](ROOT, pair[mode])['colors']
+            self.assertIn('color-scheme: ' + mode + ' !important;', body)
+            self.assertIn('--gn-ground: ' + colors['background'] + ' !important;', body)
+            self.assertIn('--gn-ink: ' + colors['foreground'] + ' !important;', body)
+
     def test_gmail_export_is_mail_only_and_preserves_received_message_formatting(self):
         for key in PRESETS:
             colors = THEME['palette'](ROOT, key)['colors']
