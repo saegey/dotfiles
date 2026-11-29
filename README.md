@@ -651,15 +651,18 @@ Tailscale from **Browse → … → Connect to Server**, then save the server in
 On Omarchy, keep its `~/.bashrc`, Ghostty config, and other existing configurations unless you intentionally migrate them. In particular, do **not** Stow `bash` or `ghostty` over Omarchy's files. If staying on Bash, integrate `atuin init bash` into the existing `~/.bashrc` rather than replacing it. For Zsh, install it separately, link the `zsh` package, test with `zsh`, then optionally change the login shell. Git and SSH packages require review of local credentials and agents before opting in.
 
 SSH agent routing uses one shared selector for SSH, Git signing, and new Zsh
-shells. Local terminals default to local 1Password; ordinary SSH shells retain
-their own forwarded agent. On macOS, opt in to machine-local keys and Keychain
-with `scripts/setup-ssh-agent --provider macos --apply`; switch back with
-`--provider 1password --apply`. The native provider uses the executing Mac's
-agent even in remotely viewed persistent panes. Persistent Herdr panes can
-also use `ssh-agent-run` to bind an operation to a particular agent.
-Install the helpers and migrate recognized
-legacy rules with `python3 scripts/setup-ssh-agent --apply`. See the
-[SSH agent guide](ssh/README.md) for per-computer setup and diagnostics.
+shells. By default, local terminals use 1Password and ordinary SSH shells
+retain their own forwarded agent. Install the helpers and migrate recognized
+legacy rules with `python3 scripts/setup-ssh-agent --apply`.
+
+On macOS, follow the [SSH agent guide](ssh/README.md#opt-in-to-machine-local-macos-keys)
+to create and register a machine-local key, select the native provider, and
+authorize Keychain access. The native provider uses the executing Mac's agent
+even in remotely viewed persistent panes. Git connections and signing select
+the agent for each operation; an existing shell's socket can be refreshed with
+`export SSH_AUTH_SOCK="$(ssh-agent-pick)"`. Use `ssh-agent-doctor` to inspect the
+active configuration, or `ssh-agent-run` to select an agent for one command.
+Switch back with `python3 scripts/setup-ssh-agent --provider 1password --apply`.
 
 ## Shell history
 
@@ -1167,8 +1170,10 @@ is currently local only; remote spaces still get icons and normal Git info.
 ## Local overrides
 
 Machine-specific config that shouldn't be committed goes in:
+
 - `~/.zshrc.local` — sourced at the end of `.zshrc`
-- `~/.gitconfig.local` — included at the end of `.gitconfig`; opt in to the tracked Mini signing profile or set `commit.gpgsign`, `user.signingkey`, and `gpg.ssh.program = ~/.local/bin/git-ssh-sign`
+- `~/.gitconfig.local` — included before the machine signing profile and native provider overlay; opt in to the tracked Mini signing profile or set `commit.gpgsign`, `user.signingkey`, and `gpg.ssh.program = ~/.local/bin/git-ssh-sign`
+- `~/.config/ssh-agent/provider.json`, `~/.ssh/provider.conf`, and `~/.config/git/agent-provider.gitconfig` — managed by `scripts/setup-ssh-agent`; native provider switching preserves the original SSH identities and Git signing settings for rollback
 - `~/.ssh/config.local` — included before shared host entries; put machine-specific SSH settings and optional OrbStack/Colima includes there. Deployment agent exceptions load before the shared routing policy; avoid agent liveness probes in `Match exec`.
 - `~/.bashrc.local` — sourced by the shared Bash config
 
