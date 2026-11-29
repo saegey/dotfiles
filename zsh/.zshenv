@@ -18,6 +18,12 @@ unset _op_sa_file
 # Persistent panes can bind each operation with ssh-agent-run local|forwarded.
 if [[ -x "$HOME/.local/bin/ssh-agent-pick" ]]; then
   if _ssh_agent_socket="$("$HOME/.local/bin/ssh-agent-pick")"; then
+    # Native routing can replace this connection's forwarded socket. Retain
+    # the original for an intentional ssh-agent-run forwarded --socket call.
+    if [[ -n "${SSH_CONNECTION:-}" && -n "${SSH_AUTH_SOCK:-}" &&
+          "$SSH_AUTH_SOCK" != "$_ssh_agent_socket" && -z "${SSH_AGENT_SESSION_SOCK:-}" ]]; then
+      export SSH_AGENT_SESSION_SOCK="$SSH_AUTH_SOCK"
+    fi
     export SSH_AUTH_SOCK="$_ssh_agent_socket"
   else
     unset SSH_AUTH_SOCK

@@ -7,7 +7,7 @@ Personal configuration files managed with [GNU Stow](https://www.gnu.org/softwar
 | Directory | Target | Description |
 |-----------|--------|-------------|
 | `zsh/` | `~/.zshrc`, `~/.zshrc.darwin`, etc. | Zsh config with starship, zoxide, direnv, mise, Atuin |
-| `git/` | `~/.gitconfig`, `~/.gitignore` | Git config with 1Password SSH signing |
+| `git/` | `~/.gitconfig`, `~/.gitignore` | Git config with opt-in SSH signing |
 | `starship/` | `~/.config/starship.toml` | Starship prompt |
 | `ghostty/` | `~/.config/ghostty/config` | Ghostty terminal |
 | `aerospace/` | `~/.config/aerospace/aerospace.toml` | Keyboard-driven tiling on macOS |
@@ -22,7 +22,7 @@ Personal configuration files managed with [GNU Stow](https://www.gnu.org/softwar
 | `hunk/` | `~/.config/hunk/config.toml` | Hunk diff viewer |
 | `zed/` | `~/.config/zed/` | Zed editor settings and keymaps |
 | `micro/` | `~/.config/micro/` | Micro trial: mouse, Sublime-style editing keys, Catppuccin Frappe |
-| `ssh/` | `~/.ssh/config` | SSH config with per-machine 1Password agent selection for Home Assistant |
+| `ssh/` | `~/.ssh/config` | SSH agent routing with 1Password and opt-in native macOS keys |
 | `tools/` | `~/.config/mise/config.toml` | Global mise tool versions |
 | `npm/` | `~/.npmrc` | npm config |
 | `bash/` | `~/.bash_profile`, `~/.bashrc`, etc. | Bash config |
@@ -652,8 +652,12 @@ On Omarchy, keep its `~/.bashrc`, Ghostty config, and other existing configurati
 
 SSH agent routing uses one shared selector for SSH, Git signing, and new Zsh
 shells. Local terminals default to local 1Password; ordinary SSH shells retain
-their own forwarded agent. Persistent Herdr panes use `ssh-agent-run` to bind
-an operation to a particular agent. Install the helpers and migrate recognized
+their own forwarded agent. On macOS, opt in to machine-local keys and Keychain
+with `scripts/setup-ssh-agent --provider macos --apply`; switch back with
+`--provider 1password --apply`. The native provider uses the executing Mac's
+agent even in remotely viewed persistent panes. Persistent Herdr panes can
+also use `ssh-agent-run` to bind an operation to a particular agent.
+Install the helpers and migrate recognized
 legacy rules with `python3 scripts/setup-ssh-agent --apply`. See the
 [SSH agent guide](ssh/README.md) for per-computer setup and diagnostics.
 

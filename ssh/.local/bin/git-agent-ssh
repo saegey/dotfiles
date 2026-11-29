@@ -1,0 +1,6 @@
+#!/bin/sh
+# Refresh routing for each Git connection, including already-running panes.
+set -eu
+SSH_AUTH_SOCK=$("$HOME/.local/bin/ssh-agent-pick") || exit $?
+export SSH_AUTH_SOCK
+exec /usr/bin/ssh "$@"
