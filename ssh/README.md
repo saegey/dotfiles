@@ -1,188 +1,153 @@
-# GitHub authentication from Herdr on the Mac mini
+# SSH agents in local and remote Herdr panes
 
-This setup lets Git commands in persistent Herdr panes on `macM4mini` use
-the laptop's 1Password SSH agent. Private keys remain on the laptop; the
-Mini forwards authentication requests to that agent.
+Agent routing follows the command's explicit mode or its own SSH session.
+It does not infer where a Herdr window is displayed or inspect other logins.
+The same selector supplies SSH configuration, Git signing, and new Zsh shells.
 
-The working setup currently requires a separate SSH connection from the
-laptop to remain open. Forwarding through Herdr's own connection has not
-been configured or verified. This guide describes SSH authentication to
-GitHub, not Git commit signing.
+| Context | Selected agent |
+| --- | --- |
+| Local terminal or persistent Herdr pane with no explicit mode | Local 1Password |
+| Ordinary SSH shell with its own inherited forwarded socket | That session's agent |
+| `ssh-agent-run local -- COMMAND` | Local 1Password |
+| `ssh-agent-run forwarded --socket PATH -- COMMAND` | The supplied socket, resolved once for that command and its children |
 
-## How the pieces connect
+A missing or refused forwarded agent does not trigger a fallback to local
+1Password. SSH approval can still wait for a person; agent selection itself
+never waits for an agent. The doctor bounds its identity-list probes to two
+seconds. Listing identities does not prove that signing has been approved.
 
-```mermaid
-flowchart LR
-    subgraph Laptop
-        H["Herdr app"]
-        S["Separate SSH connection<br/>agent forwarding enabled"]
-        A["1Password SSH agent<br/>holds private keys and requests approval"]
-    end
+## Install on each computer
 
-    subgraph Mini["Mac mini: macM4mini"]
-        P["Persistent Herdr pane<br/>git pull origin main"]
-        C["SSH config<br/>select personal GitHub key"]
-        L["~/.ssh/agent.sock<br/>stable symlink"]
-        F["Forwarded agent socket<br/>belongs to the separate SSH session"]
-        M["Mini's local 1Password agent<br/>fallback when forwarding is unavailable"]
-    end
-
-    H -->|"remote terminal connection"| P
-    P --> C
-    C -->|"forwarded agent responds and lists keys"| L
-    L --> F
-    F <-->|"signing requests and responses"| S
-    S <--> A
-    C -->|"otherwise"| M
-    C -->|"authenticate, then fetch repository data"| G["GitHub"]
-```
-
-The separate SSH connection supplies forwarding; Git's connection to
-GitHub originates on the Mini. GitHub verifies the signature produced by
-the selected agent. No private key is copied to the Mini.
-
-## Laptop: select the correct agent
-
-The laptop's default `SSH_AUTH_SOCK` pointed to an Apple launchd agent
-that had no identities. Its working 1Password socket is:
-
-```text
-~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock
-```
-
-In a local laptop terminal, set a shell variable and check the agent:
+Python 3, OpenSSH, and an enabled local 1Password SSH agent are required.
+Review the preview before applying:
 
 ```sh
-laptop_agent="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
-SSH_AUTH_SOCK="$laptop_agent" ssh-add -l
+./bootstrap.sh --packages ssh
+./bootstrap.sh --apply --packages ssh
+python3 scripts/setup-ssh-agent
+python3 scripts/setup-ssh-agent --apply
 ```
 
-The output should include the personal GitHub key. This command selects
-the socket only for `ssh-add`; it does not change the shell's default agent.
-If the socket is missing, check that the SSH agent is enabled in the
-laptop's 1Password developer settings.
+If Stow reports a conflict with an existing machine-local helper, run the
+setup script directly after linking the shared SSH config. It backs up
+existing helpers rather than adopting their contents into the repository.
+The shared config must contain `Include ~/.ssh/agent-routing.conf`.
 
-Connect to the Mini using that agent:
+The installer links the helpers and routing file, removes the recognized
+old GitHub `ssh-add` probe and shared-socket overrides from `config.local`,
+and removes the recognized shared-symlink hook from `~/.ssh/rc`. It retains
+public-key selection, deployment-key exceptions, and trusted `ForwardAgent`
+hosts. Unknown agent probes/hooks require manual review. Modified local files
+and replaced helpers get `.before-agent-routing-<timestamp>` backups.
+Re-running installation preserves already-correct links and settings.
 
-```sh
-ssh -A -o "IdentityAgent=\"$laptop_agent\"" saegey@macM4mini.local
-```
+On macOS the selector supports both `~/.1password/agent.sock` and the native
+`~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock`; a standard
+symlink is optional. Linux uses `~/.1password/agent.sock`.
 
-`-A` enables forwarding. `IdentityAgent` selects the laptop agent to
-forward. The embedded quotes are necessary because the socket path
-contains spaces. Keep this SSH connection open while using Git in Herdr.
-
-## Mini: keep a stable path for persistent panes
-
-The Mini's machine-local `~/.ssh/rc` runs on SSH login and updates a
-stable symlink to the new session's forwarded socket:
-
-```sh
-#!/bin/sh
-if [ -S "$SSH_AUTH_SOCK" ] && [ "$SSH_AUTH_SOCK" != "$HOME/.ssh/agent.sock" ]; then
-  ln -sf "$SSH_AUTH_SOCK" "$HOME/.ssh/agent.sock"
-fi
-```
-
-Persistent Herdr panes can lack `SSH_CONNECTION` and retain an old
-environment. The stable path lets those panes use a newly forwarded agent
-without restarting their shells. Testing only whether `SSH_CONNECTION`
-is empty cannot reliably distinguish these panes from local work.
-
-The most recent agent-forwarded SSH login updates the shared symlink.
-Closing that session can leave the link pointing to a missing socket.
-Another open SSH session does not automatically repair the link.
-
-## Mini: choose the agent and GitHub identity
-
-The shared `~/.ssh/config` includes `~/.ssh/config.local` first. The
-relevant machine-local rules are below; keep existing deployment-specific
-includes before these rules, and keep these rules before wildcard agent
-settings. SSH generally uses the first value obtained for each option.
-
-```sshconfig
-# Prefer a forwarded agent that responds and lists identities.
-Match originalhost github.com exec "SSH_AUTH_SOCK=$HOME/.ssh/agent.sock /usr/bin/ssh-add -l >/dev/null 2>&1"
-  IdentityAgent ~/.ssh/agent.sock
-
-# Fallback when the forwarded-agent check fails.
-Host github.com
-  IdentityAgent ~/.1password/agent.sock
-
-# Reset the conditional scope before other host rules.
-Host *
-```
-
-The existing GitHub host block also selects the personal key:
+Deployment exceptions such as `IdentityAgent none` load first from
+`config.local` and keep priority. Put public-key selection there too:
 
 ```sshconfig
 Host github.com
   User git
   IdentityFile ~/.ssh/id_rsa_personal_github.pub
   IdentitiesOnly yes
+
+Host *
 ```
 
-The `.pub` file identifies the desired key; the selected agent holds its
-private counterpart. `IdentitiesOnly yes` keeps SSH from trying unrelated
-agent identities. These rules apply to the original hostname `github.com`;
-other GitHub aliases need their own matching configuration.
+Remove old broad `IdentityAgent` overrides when adopting the common policy.
+SSH keeps the first value obtained for an option. Do not add agent checks
+that invoke `ssh-add` to `Match exec`; a reachable but stalled agent can
+otherwise block even `ssh -G` indefinitely.
 
-The Mini's `~/.1password/agent.sock` points to its own 1Password socket.
-That path did not exist on the laptop, so it cannot be assumed to work
-on both machines.
+## Use a remote computer's agent
 
-### Behavior when working locally on the Mini
-
-If no forwarded agent responds and lists identities, GitHub uses the
-Mini's local 1Password agent, with approval handled on the Mini. If a
-forwarded agent is available, local Git commands also prefer it and may
-request approval on the laptop. This choice depends on agent availability,
-not where the terminal window is displayed.
-
-## Verify the connection
-
-Inside the separate SSH session, confirm forwarding:
+On the client computer, select its local 1Password agent and forward it to a
+trusted host. Existing SSH aliases may provide the username:
 
 ```sh
-echo "$SSH_AUTH_SOCK"
-ssh-add -l
+ssh-agent-run local -- ssh -A saegey@macM4mini.local
 ```
 
-The socket variable should be populated and the agent should list the
-laptop's keys. Then, inside the existing Herdr pane, inspect the selected
-agent and retry the pull:
+In that SSH shell, `SSH_AUTH_SOCK` identifies this connection's forwarded
+agent. Ordinary commands there use it automatically. For a persistent Herdr
+pane, copy that actual path and scope the operation explicitly:
 
 ```sh
-ssh -G git@github.com | awk '/^identityagent /'
-git pull origin main
+ssh-agent-run forwarded --socket /actual/session/socket -- git push
+ssh-agent-run forwarded --socket /actual/session/socket -- ssh-add -l
 ```
 
-With forwarding active, the selected path should be
-`/Users/saegey/.ssh/agent.sock`. Approve on the laptop if 1Password asks.
-This workflow was verified by a successful pull from the Herdr pane.
+When the session closes, that socket becomes unavailable. Reconnect and use
+its new path. No other login updates the pane's selection. To run a shell
+with that context instead, use the same command with `-- zsh`; exit that shell
+to return to the original context. For an existing local pane with a stale
+inherited environment, use `ssh-agent-run local -- git push` immediately.
 
-## Troubleshooting
+`SSH_AGENT_MODE=local|forwarded|auto` can also be exported explicitly.
+Forwarded mode uses `SSH_AUTH_SOCK`; it never scans `~/.ssh/agent.sock`.
+`ssh-agent-run` resolves a supplied symlink before launching the command,
+so later changes to that symlink do not redirect its children.
 
-| Symptom | Meaning and next check |
-| --- | --- |
-| Laptop reports `No such file or directory` for `~/.1password/agent.sock` | Use the laptop's full 1Password socket path above. |
-| Laptop's default `ssh-add -l` reports no identities | Select the 1Password socket explicitly. |
-| SSH reports `keyword identityagent extra arguments at end of line` | Preserve the embedded quotes around the path containing spaces. |
-| New SSH session has an empty `SSH_AUTH_SOCK` | Forwarding did not arrive; check the laptop's selected agent and client/server forwarding restrictions. A successful SSH login alone does not prove forwarding works. |
-| Herdr selects the Mini's local 1Password agent | The forwarded-agent check failed. Check the open forwarding connection and the stable socket link. |
-| `agent refused operation` | The selected agent refused signing. Check which agent is selected, whether it has the intended key, and its approval state. This error alone does not identify which agent was used. |
-| Git stops working after the separate SSH session closes | Reconnect with forwarding to refresh the stable socket link. |
+The desktop app uses `herdr-core` (`hc`), distinct from the older `herdr`
+TUI. A background core's shell environment does not identify the active
+local or remote viewer. This setup therefore requires explicit socket
+selection in persistent remote panes; automatic viewer-based switching
+would need support in Herdr. No restart of Herdr is required.
 
-Only forward an agent to trusted machines: processes running as your user
-there can request authentication while the forwarded agent is available.
+## Git signing
 
-## Remaining Herdr configuration
+The Mini's tracked profile records the public-key fingerprint, enables
+commit signing, and sets `gpg.ssh.program = ~/.local/bin/git-ssh-sign`:
 
-The separate connection is the verified workaround. To remove that
-dependency, Herdr's own connection from the laptop to the Mini must use
-the laptop's 1Password agent and enable agent forwarding. The exact Herdr
-setting and whether it honors the laptop's SSH config remain unverified;
-adding a `ForwardAgent` rule alone has not been established as sufficient.
+```sh
+python3 scripts/setup-ssh-agent --signing-profile macM4mini
+python3 scripts/setup-ssh-agent --apply --signing-profile macM4mini
+```
 
-The Mini's agent selection and login hook are machine-local files. This
-document records them; it does not install or change them.
+The installer checks the public-key fingerprint before linking the profile
+at `~/.config/git/machine.gitconfig`. The tracked shared Git config includes
+that path after `~/.gitconfig.local`, so replacing the local file cannot
+silently remove signing. Existing local identity settings are retained. On another computer, opt in with its own public-key path:
+
+```gitconfig
+[user]
+  signingkey = ~/.ssh/your-signing-key.pub
+[commit]
+  gpgsign = true
+[gpg]
+  format = ssh
+[gpg "ssh"]
+  program = ~/.local/bin/git-ssh-sign
+```
+
+The wrapper asks the selector for a socket and invokes `ssh-keygen` against
+that same socket. Both local and forwarded 1Password agents can supply the
+signature. Signing approval occurs on the computer holding the agent.
+Register the public key as a signing key with the Git hosting service if
+needed; local signature verification also requires an allowed-signers file.
+The installer does not change either registration or verification trust.
+
+## Diagnose without contacting GitHub
+
+```sh
+ssh-agent-doctor
+ssh-agent-doctor --host your-host
+ssh-agent-run forwarded --socket /actual/session/socket -- ssh-agent-doctor
+```
+
+The doctor shows policy and reason, the selected agent's bounded response,
+the shell's actual socket, effective SSH identity settings, and Git signing
+configuration origins. It reports an old shared symlink if present but does
+not use it. No private keys or service-account tokens are printed.
+
+A responsive agent can still require approval. If signing hangs or returns
+`agent refused operation`, check 1Password on the selected computer. On this
+Mini, `ssh authorization prompt timed out` in its 1Password log explained
+previous minute-long waits. Unlocking 1Password alone may not authorize the
+requesting application or terminal session.
+
+Only forward an agent to trusted machines. Processes running as your user
+on the remote host can request signatures while forwarding is available.

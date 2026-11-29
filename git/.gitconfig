@@ -118,8 +118,8 @@
 	changed = green
 	untracked = cyan
 
-# Signing is configured per machine in ~/.gitconfig.local.
-# Linux and macOS use different 1Password signer paths.
+# Signing is opt-in via the tracked profile linked at ~/.config/git/machine.gitconfig,
+# or explicit settings in ~/.gitconfig.local on other machines.
 
 [fetch]
 	prune = true
@@ -175,3 +175,5 @@
 
 [include]
 	path = ~/.gitconfig.local
+	# Installed explicitly; independent of an overwritten ~/.gitconfig.local.
+	path = ~/.config/git/machine.gitconfig

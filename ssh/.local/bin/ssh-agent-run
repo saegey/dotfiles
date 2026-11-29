@@ -1,0 +1,21 @@
+#!/bin/sh
+# Bind one command and its children to one agent. No machine-wide switch.
+set -eu
+usage() {
+  echo 'Usage: ssh-agent-run local|forwarded [--socket PATH] -- COMMAND [ARG ...]' >&2
+  exit 2
+}
+[ "$#" -ge 1 ] || usage
+case "$1" in local|forwarded) export SSH_AGENT_MODE="$1" ;; *) usage ;; esac
+shift
+if [ "${1:-}" = --socket ]; then
+  [ "$SSH_AGENT_MODE" = forwarded ] && [ "$#" -ge 2 ] || usage
+  export SSH_AUTH_SOCK="$2"
+  shift 2
+fi
+[ "${1:-}" = -- ] || usage
+shift
+[ "$#" -gt 0 ] || usage
+SSH_AUTH_SOCK=$("$HOME/.local/bin/ssh-agent-pick") || exit $?
+export SSH_AUTH_SOCK
+exec "$@"

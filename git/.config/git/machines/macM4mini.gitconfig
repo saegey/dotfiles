@@ -1,0 +1,10 @@
+# Public key: SHA256:qUNcLovARo25YlotH2mdEeKmqcvVmeZJPG7Nv5qGQtI (RSA 4096).
+# Installed explicitly by scripts/setup-ssh-agent --signing-profile macM4mini.
+[user]
+  signingkey = ~/.ssh/id_rsa_personal_github.pub
+[commit]
+  gpgsign = true
+[gpg]
+  format = ssh
+[gpg "ssh"]
+  program = ~/.local/bin/git-ssh-sign

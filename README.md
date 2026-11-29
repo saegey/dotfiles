@@ -650,14 +650,12 @@ Tailscale from **Browse → … → Connect to Server**, then save the server in
 
 On Omarchy, keep its `~/.bashrc`, Ghostty config, and other existing configurations unless you intentionally migrate them. In particular, do **not** Stow `bash` or `ghostty` over Omarchy's files. If staying on Bash, integrate `atuin init bash` into the existing `~/.bashrc` rather than replacing it. For Zsh, install it separately, link the `zsh` package, test with `zsh`, then optionally change the login shell. Git and SSH packages require review of local credentials and agents before opting in.
 
-The shared SSH config uses `~/.1password/agent.sock` for Home Assistant (`homeassistant` / `192.168.2.91`) when no forwarded agent is active. `~/.ssh/config.local` is included at top level before the shared hosts, so its conditional forwarded-agent rule can select an active forwarded agent for remote sessions. Linux 1Password uses this socket path directly. On macOS, create the standard-path symlink once after enabling the 1Password SSH Agent:
-
-```sh
-mkdir -p ~/.1password
-ln -s "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" ~/.1password/agent.sock
-```
-
-If `~/.1password/agent.sock` already exists, check it with `ls -l` before creating or changing it. The 1Password agent may ask you to authorize SSH clients on the machine running the command; its authorization settings control how often it asks. Forward the agent only to trusted hosts. The machine-local config can prefer a live forwarded agent for Home Assistant while retaining the local socket as a fallback.
+SSH agent routing uses one shared selector for SSH, Git signing, and new Zsh
+shells. Local terminals default to local 1Password; ordinary SSH shells retain
+their own forwarded agent. Persistent Herdr panes use `ssh-agent-run` to bind
+an operation to a particular agent. Install the helpers and migrate recognized
+legacy rules with `python3 scripts/setup-ssh-agent --apply`. See the
+[SSH agent guide](ssh/README.md) for per-computer setup and diagnostics.
 
 ## Shell history
 
@@ -1166,13 +1164,12 @@ is currently local only; remote spaces still get icons and normal Git info.
 
 Machine-specific config that shouldn't be committed goes in:
 - `~/.zshrc.local` — sourced at the end of `.zshrc`
-- `~/.gitconfig.local` — included at the end of `.gitconfig`; set `commit.gpgsign = true` and `gpg.ssh.program` to the OS-specific signer only where available
-- `~/.ssh/config.local` — included before shared host entries; put machine-specific SSH settings and optional OrbStack/Colima includes there. Conditional `Match` rules can select a forwarded agent when one is available.
+- `~/.gitconfig.local` — included at the end of `.gitconfig`; opt in to the tracked Mini signing profile or set `commit.gpgsign`, `user.signingkey`, and `gpg.ssh.program = ~/.local/bin/git-ssh-sign`
+- `~/.ssh/config.local` — included before shared host entries; put machine-specific SSH settings and optional OrbStack/Colima includes there. Deployment agent exceptions load before the shared routing policy; avoid agent liveness probes in `Match exec`.
 - `~/.bashrc.local` — sourced by the shared Bash config
 
 GitHub account selection also belongs in `~/.ssh/config.local`. Set
-`IdentityAgent` to the machine's 1Password socket, with `IdentitiesOnly yes`
-and an `IdentityFile` pointing to the desired public key. Use `Host github.com`
+`IdentitiesOnly yes` and an `IdentityFile` pointing to the desired public key. Use `Host github.com`
 for the default account and a separate alias such as `github-saegey`
 (`HostName github.com`, `User git`) for personal repositories. Repositories
 whose remotes use that alias need the corresponding local host entry.
@@ -1183,10 +1180,9 @@ warns that this file is an unprotected private key, check the effective
 `IdentityAgent` with `ssh -G git@github.com` and verify that its socket is live.
 A stale forwarded socket such as `~/.ssh/agent.sock` can cause this failure.
 For the Mac mini and persistent Herdr panes, see the
-[GitHub agent forwarding setup](ssh/README.md), including a Mermaid diagram,
-the laptop's 1Password socket, and the Mini's forwarded-agent preference
-with a local 1Password fallback. Persistent panes can lack `SSH_CONNECTION`,
-so that variable alone cannot reliably select between local and forwarded agents.
+[SSH agent guide](ssh/README.md). `ssh-agent-doctor` reports the shell, SSH,
+and signing configuration. `ssh-agent-run local -- COMMAND` and
+`ssh-agent-run forwarded --socket PATH -- COMMAND` select agents explicitly.
 
 Supacode's live settings file (`~/.supacode/settings.json`) is deliberately local and is never symlinked or committed. It stores repository roots, per-repository scripts, pinned worktrees, and other machine-specific state.
 
@@ -1244,7 +1240,7 @@ installs OrbStack.
 
 ## Notes
 
-- Git SSH signing is opt-in per machine: set `user.signingkey`, `commit.gpgsign` and the OS-specific `gpg.ssh.program` in `~/.gitconfig.local`. On macOS the signer is `/Applications/1Password.app/Contents/MacOS/op-ssh-sign`; Linux installations must use their own installed path.
+- Git SSH signing is opt-in per machine. Use the tracked Mini profile via `scripts/setup-ssh-agent --apply --signing-profile macM4mini`, or set `user.signingkey`, `commit.gpgsign` and `gpg.ssh.program = ~/.local/bin/git-ssh-sign` in `~/.gitconfig.local`. See [SSH agent setup](ssh/README.md).
 - `~/.zshrc.local` is a good place for machine-specific PATH entries (gcloud, postgresql, etc.).
 
 ## License

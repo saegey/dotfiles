@@ -13,3 +13,14 @@ if [[ ( -n "${SSH_CONNECTION:-}" || -n "${HERDR_ENV:-}" ) && -r "$_op_sa_file" ]
   fi
 fi
 unset _op_sa_file
+
+# Give new shells the same default as SSH/signing. This performs no agent probe.
+# Persistent panes can bind each operation with ssh-agent-run local|forwarded.
+if [[ -x "$HOME/.local/bin/ssh-agent-pick" ]]; then
+  if _ssh_agent_socket="$("$HOME/.local/bin/ssh-agent-pick")"; then
+    export SSH_AUTH_SOCK="$_ssh_agent_socket"
+  else
+    unset SSH_AUTH_SOCK
+  fi
+  unset _ssh_agent_socket
+fi

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Git's SSH signing protocol is implemented by ssh-keygen; keep agent policy shared.
+set -eu
+SSH_AUTH_SOCK=$("$HOME/.local/bin/ssh-agent-pick") || exit $?
+export SSH_AUTH_SOCK
+exec /usr/bin/ssh-keygen "$@"
