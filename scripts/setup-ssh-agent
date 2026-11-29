@@ -1,14 +1,102 @@
 #!/usr/bin/env python3
 """Preview or install agent routing; back up replaced machine-local files."""
 import argparse
+import base64
 from datetime import datetime
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import struct
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def native_key(value):
+    key = Path(value).expanduser().absolute()
+    if key == ROOT or ROOT in key.resolve().parents:
+        raise ValueError('Private keys must be outside the repository')
+    if not key.is_file() or not Path(str(key) + '.pub').is_file():
+        raise ValueError('Create the machine-local key and its .pub file first: %s' % key)
+    if key.stat().st_mode & 0o077:
+        raise ValueError('Private key permissions must be 0600 or stricter: %s' % key)
+    # Inspect the OpenSSH envelope without decrypting or printing private data.
+    lines = key.read_text().strip().splitlines()
+    if not lines or lines[0] != '-----BEGIN OPENSSH PRIVATE KEY-----' or lines[-1] != '-----END OPENSSH PRIVATE KEY-----':
+        raise ValueError('Expected a passphrase-protected OpenSSH Ed25519 key')
+    try:
+        data = base64.b64decode(''.join(lines[1:-1]), validate=True)
+        if not data.startswith(b'openssh-key-v1\0'):
+            raise ValueError('Invalid OpenSSH key')
+        offset = 15
+        def field():
+            nonlocal offset
+            size, = struct.unpack_from('>I', data, offset)
+            offset += 4
+            result = data[offset:offset + size]
+            offset += size
+            if len(result) != size:
+                raise ValueError('Truncated OpenSSH key')
+            return result
+        cipher, kdf, options = field(), field(), field()
+        if cipher == b'none' or kdf != b'bcrypt':
+            raise ValueError('Native key must have a passphrase')
+        count, = struct.unpack_from('>I', data, offset)
+        offset += 4
+        public = field()
+        parts = Path(str(key) + '.pub').read_text().split()
+        if count != 1 or len(parts) < 2 or parts[0] != 'ssh-ed25519' or base64.b64decode(parts[1], validate=True) != public:
+            raise ValueError('Expected an Ed25519 public key matching the private key')
+    except (struct.error, IndexError) as exc:
+        raise ValueError('Invalid OpenSSH key envelope') from exc
+    if any(c in str(key) for c in ('\n', '\r', '"', '\\', '%', '$')):
+        raise ValueError('Key path contains unsupported SSH/Git configuration characters')
+    return str(key)
+
+
+def provider_changes(args, home):
+    if args.provider is None:
+        if args.key or args.host:
+            raise ValueError('--key and --host require --provider macos')
+        return {}
+    config = home / '.config/ssh-agent/provider.json'
+    ssh = home / '.ssh/provider.conf'
+    git = home / '.config/git/agent-provider.gitconfig'
+    previous = json.loads(config.read_text()) if config.is_file() else {}
+    if not isinstance(previous, dict):
+        raise ValueError('Expected a JSON object in %s' % config)
+    # The original config.local and machine.gitconfig are never replaced by
+    # provider switching; clearing these overlays restores their behavior.
+    if args.provider == '1password':
+        if args.key or args.host:
+            raise ValueError('--key and --host require --provider macos')
+        previous['provider'] = '1password'
+        return {ssh: '# Native agent disabled.\n', git: '# Native agent disabled.\n',
+                config: json.dumps(previous, indent=2) + '\n'}
+    if sys.platform != 'darwin':
+        raise ValueError('--provider macos requires macOS')
+    key = native_key(args.key or previous.get('key') or str(home / '.ssh/id_ed25519_github'))
+    hosts = args.host or previous.get('hosts') or ['github.com']
+    if not hosts or any(not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', h) for h in hosts):
+        raise ValueError('--host requires a literal SSH hostname or alias')
+    ssh_text = ('# Managed by setup-ssh-agent; original aliases stay in config.local.\n'
+                'IgnoreUnknown UseKeychain\n'
+                'Match originalhost %s exec "\\"$HOME/.local/bin/ssh-agent-pick\\" --is-macos-local"\n'
+                '  IdentityAgent SSH_AUTH_SOCK\n'
+                '  IdentityFile "%s"\n'
+                '  IdentitiesOnly yes\n'
+                '  AddKeysToAgent yes\n'
+                '  UseKeychain yes\nHost *\n') % (','.join(hosts), key)
+    git_text = ('# Managed native agent overlay; prior signing settings remain intact.\n'
+                '[user]\n  signingkey = "%s.pub"\n'
+                '[commit]\n  gpgsign = true\n'
+                '[gpg]\n  format = ssh\n'
+                '[gpg "ssh"]\n  program = ~/.local/bin/git-ssh-sign\n'
+                '[core]\n  sshCommand = ~/.local/bin/git-agent-ssh\n') % key
+    return {ssh: ssh_text, git: git_text,
+            config: json.dumps({'provider': 'macos', 'key': key, 'hosts': hosts}, indent=2) + '\n'}
 
 
 def migrate_ssh(text):
@@ -49,16 +137,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--signing-profile', choices=['macM4mini'])
+    parser.add_argument('--provider', choices=['1password', 'macos'])
+    parser.add_argument('--key', help='Existing passphrase-protected Ed25519 private key outside this checkout')
+    parser.add_argument('--host', action='append', help='Native authentication hostname or alias; repeat as needed (default github.com)')
     args = parser.parse_args()
     home = Path.home()
     links = {home / '.local/bin' / name: ROOT / 'ssh/.local/bin' / name
-             for name in ('ssh-agent-pick', 'ssh-agent-run', 'ssh-agent-doctor', 'git-ssh-sign')}
+             for name in ('ssh-agent-pick', 'ssh-agent-run', 'ssh-agent-doctor', 'git-ssh-sign', 'git-agent-ssh')}
     links[home / '.ssh/agent-routing.conf'] = ROOT / 'ssh/.ssh/agent-routing.conf'
-    changes = {}
+    changes = provider_changes(args, home)
     for path, migrate in ((home / '.ssh/config.local', migrate_ssh), (home / '.ssh/rc', migrate_rc)):
-        if path.is_symlink():
+        if path.is_symlink() and args.provider is None:
             raise ValueError('%s is a symlink; migrate its source explicitly' % path)
-        if path.exists():
+        if path.exists() and args.provider is None:
             previous = path.read_text()
             replacement = migrate(previous)
             if previous != replacement:
@@ -66,6 +157,12 @@ def main():
     shared = home / '.ssh/config'
     if not shared.is_file() or 'Include ~/.ssh/agent-routing.conf' not in shared.read_text():
         raise ValueError('Install this checkout\'s shared ssh/.ssh/config first (Stow ssh)')
+    git_config = home / '.gitconfig'
+    if args.provider and ('Include ~/.ssh/provider.conf' not in shared.read_text() or not git_config.is_file() or
+                          'path = ~/.config/git/agent-provider.gitconfig' not in git_config.read_text()):
+        raise ValueError('Install this checkout\'s shared SSH and Git configs first (Stow ssh git)')
+    if args.provider and args.signing_profile:
+        raise ValueError('Install a signing profile separately before switching providers')
     if args.signing_profile:
         key = home / '.ssh/id_rsa_personal_github.pub'
         result = subprocess.run(['ssh-keygen', '-lf', str(key)], capture_output=True, text=True)
@@ -80,7 +177,10 @@ def main():
         if target.is_symlink() and target.resolve() == source:
             continue
         print('Link %s -> %s' % (target, source))
+    changes = {path: text for path, text in changes.items() if not path.is_file() or path.read_text() != text}
     for path in changes:
+        if path.is_symlink() or path.is_dir():
+            raise ValueError('%s must be a regular machine-local file' % path)
         print('Migrate %s (preserve a .before-agent-routing-* backup)' % path)
     if not args.apply:
         print('Preview only; add --apply to install.')
@@ -97,8 +197,10 @@ def main():
         mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
         if path.exists():
             path.rename(path.with_name(path.name + '.before-agent-routing-' + stamp))
-        path.write_text(text)
-        path.chmod(mode)
+        temporary = path.with_name(path.name + '.tmp-' + stamp)
+        temporary.touch(mode=mode)
+        temporary.write_text(text)
+        temporary.replace(path)
     print('Installed. Existing shells: use ssh-agent-run local -- COMMAND, or start a new shell.')
 
 

@@ -177,3 +177,5 @@
 	path = ~/.gitconfig.local
 	# Installed explicitly; independent of an overwritten ~/.gitconfig.local.
 	path = ~/.config/git/machine.gitconfig
+	# Native agent opt-in; switching back removes this overlay.
+	path = ~/.config/git/agent-provider.gitconfig

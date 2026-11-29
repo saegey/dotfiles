@@ -1,4 +1,7 @@
 import os
+import io
+import json
+import contextlib
 from pathlib import Path
 import runpy
 import socket
@@ -20,7 +23,7 @@ class AgentRoutingTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name)
         self.env = {k: v for k, v in os.environ.items()
-                    if k not in ('SSH_AGENT_MODE', 'SSH_CONNECTION', 'SSH_AUTH_SOCK')}
+                    if k not in ('SSH_AGENT_MODE', 'SSH_CONNECTION', 'SSH_AUTH_SOCK', 'SSH_AGENT_SESSION_SOCK')}
         self.env.update(HOME=str(self.home), GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null')
         self.env_patch = patch.dict(os.environ, self.env, clear=True)
         self.env_patch.start()
@@ -178,7 +181,7 @@ class AgentRoutingTests(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertEqual(p.stdout.strip(), 'true')
 
-    def test_real_git_commit_signing_through_selected_agent(self):
+    def test_real_git_commit_signing_through_selected_agent(self, native=False):
         agent_socket = self.home / '.1password/agent.sock'
         agent_socket.parent.mkdir()
         agent = subprocess.Popen(['/usr/bin/ssh-agent', '-D', '-a', str(agent_socket)],
@@ -193,12 +196,30 @@ class AgentRoutingTests(unittest.TestCase):
             time.sleep(.01)
         key = self.home / 'signing-key'
         def run(*args, **kwargs):
-            p = subprocess.run(args, env={**self.env, 'SSH_AUTH_SOCK': str(agent_socket)},
+            extra_env = kwargs.pop('extra_env', {})
+            p = subprocess.run(args, env={**self.env, 'SSH_AUTH_SOCK': str(agent_socket), **extra_env},
                                capture_output=True, text=True, timeout=5, **kwargs)
             self.assertEqual(p.returncode, 0, p.stderr)
             return p
-        run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key))
-        run('ssh-add', str(key))
+        run('ssh-keygen', '-q', '-t', 'ed25519', '-N', 'test-passphrase' if native else '', '-f', str(key))
+        if native:
+            self.native_settings(key)
+            # Substitute only launchd discovery; exercise the real selector,
+            # key presence check, Git protocol, agent, and signature verifier.
+            picker = self.home / '.local/bin/ssh-agent-pick'
+            picker.unlink()
+            picker.write_text('#!/usr/bin/env python3\nimport runpy\n'
+                              'ns = runpy.run_path(%r)\n'
+                              'ns["selection"].__globals__["macos_socket"] = lambda: %r\n'
+                              'raise SystemExit(ns["main"]())\n' %
+                              (str(ROOT / 'ssh/.local/bin/ssh-agent-pick'), str(agent_socket)))
+            picker.chmod(0o700)
+            askpass = self.home / 'test-askpass'
+            askpass.write_text('#!/bin/sh\nprintf "test-passphrase\\n"\n')
+            askpass.chmod(0o700)
+            run('ssh-add', str(key), extra_env={'SSH_ASKPASS': str(askpass), 'SSH_ASKPASS_REQUIRE': 'force', 'DISPLAY': 'test'})
+        else:
+            run('ssh-add', str(key))
         repo = self.home / 'repo'
         run('git', 'init', '--template=', str(repo))
         for name, value in {'user.name': 'Routing Test', 'user.email': 'routing@example.test',
@@ -209,7 +230,159 @@ class AgentRoutingTests(unittest.TestCase):
         allowed.write_text('routing@example.test ' + key.with_suffix('.pub').read_text())
         run('git', '-C', str(repo), 'config', 'gpg.ssh.allowedSignersFile', str(allowed))
         run('git', '-C', str(repo), 'commit', '--allow-empty', '-m', 'Signed through local agent')
+        if native:
+            # Verification must not require the signing key in the agent.
+            run('ssh-add', '-d', str(key) + '.pub')
+            # Nor does it require launchd discovery to succeed at all.
+            picker.write_text('#!/bin/sh\nexit 88\n')
         run('git', '-C', str(repo), 'verify-commit', 'HEAD')
+
+    def test_real_native_git_signing_with_passphrase_protected_key(self):
+        self.test_real_git_commit_signing_through_selected_agent(native=True)
+
+    def native_settings(self, key=None):
+        key = key or self.home / 'native-key'
+        config = self.home / '.config/ssh-agent/provider.json'
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(json.dumps({'provider': 'macos', 'key': str(key)}))
+        return key
+
+    def test_native_ignores_forwarding_and_resolves_launchd_each_time(self):
+        self.native_settings()
+        namespace = PICK['selection'].__globals__
+        with patch.dict(os.environ, SSH_CONNECTION='client 1 server 22', SSH_AUTH_SOCK='/tmp/stale'), \
+             patch.dict(namespace, macos_socket=lambda: '/tmp/current-launchd'):
+            self.assertEqual(PICK['selection'](), ('local', '/tmp/current-launchd'))
+            with patch.dict(namespace, macos_socket=lambda: '/tmp/new-login'):
+                self.assertEqual(PICK['selection'](), ('local', '/tmp/new-login'))
+            with patch.dict(os.environ, SSH_AGENT_MODE='forwarded'):
+                self.assertEqual(PICK['selection'](), ('forwarded', str(Path('/tmp/stale').resolve())))
+
+    def test_launchd_lookup_is_bounded_and_never_uses_inherited_socket(self):
+        namespace = PICK['macos_socket'].__globals__
+        calls = []
+        def bounded(argv, **kwargs):
+            calls.append(argv)
+            return 124, '', 'timed out'
+        with patch('sys.platform', 'darwin'), patch.dict(namespace, bounded=bounded):
+            with self.assertRaisesRegex(ValueError, 'log in locally first'):
+                PICK['macos_socket']()
+        self.assertEqual(calls, [['/bin/launchctl', 'print', 'gui/%s/com.openssh.ssh-agent' % os.getuid()]])
+
+    def test_native_socket_comes_from_gui_service_not_ssh_bootstrap(self):
+        namespace = PICK['macos_socket'].__globals__
+        with patch('sys.platform', 'darwin'), \
+             patch.dict(namespace, bounded=lambda *a, **kw: (0, 'environment = {\n SSH_AUTH_SOCK => /tmp/gui/Listeners\n}', '')), \
+             patch.dict(os.environ, SSH_AUTH_SOCK='/tmp/forwarded'):
+            self.assertEqual(PICK['macos_socket'](), '/tmp/gui/Listeners')
+
+    def test_signing_loads_only_configured_key_without_interactive_prompt(self):
+        key = self.native_settings()
+        namespace = PICK['ensure_key'].__globals__
+        calls = []
+        status = iter([(key, 'SHA256:test', False), (key, 'SHA256:test', True)])
+        def bounded(argv, **kwargs):
+            calls.append((argv, kwargs))
+            return 0, '', ''
+        with patch.dict(namespace, selection=lambda: ('local', '/tmp/native'),
+                        key_status=lambda path: next(status), bounded=bounded):
+            PICK['ensure_key']()
+        argv, kwargs = calls[0]
+        self.assertEqual(argv, ['/usr/bin/ssh-add', '--apple-use-keychain', str(key)])
+        self.assertEqual(kwargs['env']['SSH_AUTH_SOCK'], '/tmp/native')
+        self.assertEqual(kwargs['env']['SSH_ASKPASS_REQUIRE'], 'force')
+        self.assertEqual(kwargs['timeout'], 8)
+
+    def test_signing_locked_keychain_fails_with_recovery_command(self):
+        key = self.native_settings()
+        namespace = PICK['ensure_key'].__globals__
+        with patch.dict(namespace, selection=lambda: ('local', '/tmp/native'),
+                        key_status=lambda path: (key, 'SHA256:test', False),
+                        bounded=lambda *a, **kw: (124, '', 'timed out')):
+            with self.assertRaisesRegex(ValueError, 'ssh-agent-run local.*apple-use-keychain'):
+                PICK['ensure_key']()
+
+    def test_native_missing_key_diagnostic_does_not_attempt_loading(self):
+        self.native_settings()
+        with self.assertRaisesRegex(ValueError, 'Missing native key'):
+            PICK['key_status']('/tmp/unused')
+
+    def test_native_shell_retains_its_own_forwarded_socket_for_explicit_use(self):
+        picker = self.home / '.local/bin/ssh-agent-pick'
+        picker.unlink()
+        picker.write_text('#!/bin/sh\nprintf "/tmp/native-agent\\n"\n')
+        picker.chmod(0o700)
+        p = subprocess.run(['zsh', '-dfc',
+                            'source "$1"; source "$1"; print -r -- "$SSH_AUTH_SOCK" "$SSH_AGENT_SESSION_SOCK"',
+                            '--', str(ROOT / 'zsh/.zshenv')],
+                           env={**self.env, 'SSH_CONNECTION': 'client 1 server 22', 'SSH_AUTH_SOCK': '/tmp/own-forwarded'},
+                           capture_output=True, text=True, timeout=4)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.strip(), '/tmp/native-agent /tmp/own-forwarded')
+
+    def test_provider_roundtrip_restores_original_identity_and_signing(self):
+        key = self.home / 'native-key'
+        subprocess.run(['/usr/bin/ssh-keygen', '-q', '-t', 'ed25519', '-N', 'test-passphrase', '-f', str(key)], check=True)
+        sshdir = self.home / '.ssh'
+        sshdir.mkdir()
+        (sshdir / 'config').write_text((ROOT / 'ssh/.ssh/config').read_text())
+        original = ('Host github-work\n  HostName github.com\n  User git\n'
+                    '  IdentityFile ~/.ssh/old-work.pub\n  IdentitiesOnly yes\n'
+                    'Host deployment\n  IdentityAgent none\n  IdentityFile ~/.ssh/deploy\nHost *\n')
+        (sshdir / 'config.local').write_text(original)
+        (self.home / '.gitconfig').write_text((ROOT / 'git/.gitconfig').read_text())
+        (self.home / '.gitconfig.local').write_text('[user]\n  signingkey = ~/.ssh/old-signing.pub\n[core]\n  sshCommand = original-ssh\n')
+        def setup(*args):
+            with patch('sys.argv', ['setup-ssh-agent', *args]), patch('sys.platform', 'darwin'), contextlib.redirect_stdout(io.StringIO()):
+                SETUP['main']()
+        def git_value(name):
+            p = subprocess.run(['git', 'config', '--file', str(self.home / '.gitconfig'), '--includes', '--get', name],
+                               env=self.env, text=True, capture_output=True, check=True)
+            return p.stdout.strip()
+        def ssh_value(host, mode='local'):
+            # OpenSSH expands ~ from passwd, not HOME; use explicit fixture paths.
+            conf = sshdir / 'test-config'
+            conf.write_text((sshdir / 'config').read_text().replace('~/', str(self.home) + '/'))
+            local = sshdir / 'config.local'
+            local.write_text(original.replace('~/', str(self.home) + '/'))
+            p = subprocess.run(['/usr/bin/ssh', '-G', '-F', str(conf), host],
+                               env={**self.env, 'SSH_AGENT_MODE': mode}, text=True, capture_output=True, timeout=3)
+            local.write_text(original)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            return p.stdout
+        setup('--provider', 'macos', '--key', str(key), '--host', 'github-work')
+        self.assertFalse((sshdir / 'provider.conf').exists())
+        setup('--provider', 'macos', '--key', str(key), '--host', 'github-work', '--apply')
+        self.assertEqual(git_value('user.signingkey'), str(key) + '.pub')
+        self.assertEqual(git_value('core.sshCommand'), '~/.local/bin/git-agent-ssh')
+        effective = ssh_value('github-work')
+        self.assertIn('hostname github.com\n', effective)
+        self.assertIn('identityfile ' + str(key) + '\n', effective)
+        self.assertIn('identityfile ' + str(self.home / '.ssh/old-work.pub') + '\n', effective)
+        self.assertIn('identityagent none\n', ssh_value('deployment'))
+        self.assertNotIn('identityfile ' + str(key) + '\n', ssh_value('github-work', 'forwarded'))
+        self.assertEqual((sshdir / 'config.local').read_text(), original)
+        setup('--provider', 'macos', '--apply')
+        self.assertEqual(list(sshdir.glob('provider.conf.before-agent-routing-*')), [])
+        setup('--provider', '1password', '--apply')
+        self.assertEqual(git_value('user.signingkey'), '~/.ssh/old-signing.pub')
+        self.assertEqual(git_value('core.sshCommand'), 'original-ssh')
+        self.assertNotIn('identityfile ' + str(key) + '\n', ssh_value('github-work'))
+        self.assertEqual(len(list(sshdir.glob('provider.conf.before-agent-routing-*'))), 1)
+        self.assertEqual((sshdir / 'config.local').read_text(), original)
+        setup('--provider', 'macos', '--apply')
+        self.assertEqual(git_value('user.signingkey'), str(key) + '.pub')
+
+    def test_native_key_validation_rejects_unencrypted_or_mismatched_keys(self):
+        key = self.home / 'plain-key'
+        subprocess.run(['/usr/bin/ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+        with self.assertRaisesRegex(ValueError, 'passphrase'):
+            SETUP['native_key'](str(key))
+        protected = self.home / 'protected-key'
+        subprocess.run(['/usr/bin/ssh-keygen', '-q', '-t', 'ed25519', '-N', 'test-passphrase', '-f', str(protected)], check=True)
+        Path(str(protected) + '.pub').write_text(Path(str(key) + '.pub').read_text())
+        with self.assertRaisesRegex(ValueError, 'matching'):
+            SETUP['native_key'](str(protected))
 
 
 if __name__ == '__main__':

@@ -1,6 +1,15 @@
 #!/bin/sh
 # Git's SSH signing protocol is implemented by ssh-keygen; keep agent policy shared.
 set -eu
-SSH_AUTH_SOCK=$("$HOME/.local/bin/ssh-agent-pick") || exit $?
-export SSH_AUTH_SOCK
+# Verification needs neither a private key nor a running agent/login session.
+previous=
+for argument do
+  if [ "$previous" = -Y ] && [ "$argument" = sign ]; then
+    SSH_AUTH_SOCK=$("$HOME/.local/bin/ssh-agent-pick") || exit $?
+    export SSH_AUTH_SOCK
+    "$HOME/.local/bin/ssh-agent-pick" --ensure-key || exit $?
+    break
+  fi
+  previous=$argument
+done
 exec /usr/bin/ssh-keygen "$@"
