@@ -89,19 +89,19 @@ theme:
     # Catppuccin Mocha / Mauve: https://github.com/catppuccin/gh-dash
     colors:
         text:
-            primary: "#839496"
-            secondary: "#268bd2"
-            inverted: "#002b36"
-            faint: "#eee8d5"
-            warning: "#b58900"
-            success: "#859900"
-            error: "#dc322f"
+            primary: "#cdd6f4"
+            secondary: "#cba6f7"
+            inverted: "#1e1e2e"
+            faint: "#bac2de"
+            warning: "#f9e2af"
+            success: "#a6e3a1"
+            error: "#f38ba8"
         background:
-            selected: "#073642"
+            selected: "#313244"
         border:
-            primary: "#268bd2"
-            secondary: "#586e75"
-            faint: "#073642"
+            primary: "#cba6f7"
+            secondary: "#45475a"
+            faint: "#313244"
     ui:
         sectionsShowCount: true
         table:

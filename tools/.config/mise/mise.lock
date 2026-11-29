@@ -133,8 +133,8 @@ checksum = "sha256:e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f
 url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip"
 
 [[tools."npm:@groovenet/cli"]]
-version = "4.0.0"
-aube = { path = "locks/npm-groovenet-cli/4.0.0~61f479e2", digest = "sha256:96550226d9b6395b0c1dd5cba9035f8a885b0885027132ad2e8e3b7283290c74" }
+version = "4.3.0"
+aube = { path = "locks/npm-groovenet-cli/4.3.0~61f479e2", digest = "sha256:c2237ad8bc8d37ad59a52e9e365eff48a96f8318933acfa47fb162bfc8ce3b0b" }
 backend = "npm:@groovenet/cli"
 specifiers = ["latest"]
 
@@ -142,8 +142,8 @@ specifiers = ["latest"]
 allow_low_downloads = "true"
 
 [[tools."npm:@groovenet/player"]]
-version = "0.2.0"
-aube = { path = "locks/npm-groovenet-player/0.2.0", digest = "sha256:fbddb297e507c44c9d9ff1c3877b3ba758bfdb2cd941add1d72f397805f590be" }
+version = "0.2.3"
+aube = { path = "locks/npm-groovenet-player/0.2.3", digest = "sha256:888dc3ccba0ff02648256526e9c41c7d8ff6b447ffea9b84fcc7722afa1b5703" }
 backend = "npm:@groovenet/player"
 specifiers = ["latest"]
 
@@ -188,7 +188,7 @@ url = "https://github.com/astral-sh/python-build-standalone/releases/download/20
 provenance = "github-attestations"
 
 [[tools.rust]]
-version = "1.100.0"
+version = "1.100.1"
 backend = "core:rust"
 specifiers = ["latest"]
 

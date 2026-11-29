@@ -28,4 +28,4 @@ tools/.config/mise/locks/
 .mise/locks/
 
 # Chrome writes this cache when loading the generated unpacked theme.
-browser/themes/chrome/Cached Theme.pak
+browser/themes/chrome*/Cached Theme.pak

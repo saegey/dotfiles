@@ -1,5 +1,5 @@
 {
-  "selected": "solarized-dark",
+  "selected": "mocha",
   "targets": [
     "ghostty",
     "herdr",
@@ -19,8 +19,8 @@
     "groovenet"
   ],
   "terminal_themes": {
-    "light": "solarized-light",
-    "dark": "solarized-dark"
+    "light": "latte",
+    "dark": "mocha"
   },
   "terminal_presets": {
     "rose-pine": {

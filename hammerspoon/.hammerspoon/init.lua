@@ -168,10 +168,10 @@ local shortcutVisor = require('shortcut-visor')
 local shortcutsCanvas
 local shortcutsEscapeHotkey
 local shortcutsStyle = {
-  fillColor = { red = 0 / 255, green = 43 / 255, blue = 54 / 255, alpha = 0.98 }, -- desktop-theme
-  strokeColor = { red = 38 / 255, green = 139 / 255, blue = 210 / 255, alpha = 1 }, -- desktop-theme
+  fillColor = { red = 30 / 255, green = 30 / 255, blue = 46 / 255, alpha = 0.98 }, -- desktop-theme
+  strokeColor = { red = 203 / 255, green = 166 / 255, blue = 247 / 255, alpha = 1 }, -- desktop-theme
   strokeWidth = 2,
-  textColor = { red = 131 / 255, green = 148 / 255, blue = 150 / 255, alpha = 1 }, -- desktop-theme
+  textColor = { red = 205 / 255, green = 214 / 255, blue = 244 / 255, alpha = 1 }, -- desktop-theme
   textFont = 'Maple Mono NF',
   textSize = 14,
   radius = 18,
