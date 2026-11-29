@@ -87,6 +87,29 @@ Stylus to restore Gmail's own appearance; remove `gmail` from
 names over time, so check an inbox, an opened message, and a compose window
 after installing. Chat and other embedded Google apps are outside this style.
 
+## Groovenet website colors
+
+`desktop-theme <id>` generates `browser/groovenet-theme.user.css` for Stylus,
+scoped to `groovenet.home.arpa`. It maps the shared desktop palette onto
+Groovenet's `--gn-*` colors, including accent states and missing, analysis,
+genre, and success badges. Muted text and badge foregrounds are adjusted toward
+the palette's foreground for readable contrast.
+
+In Chrome, open **Stylus → Manage**, drag `groovenet-theme.user.css` onto the
+page, and click **Install style**. Refresh Groovenet. Enable **Live reload**
+and keep the installer tab open to follow regenerated files; otherwise reimport
+after switching desktop palettes.
+
+With `terminal_themes` configured, Groovenet follows that light/dark pair
+(currently Rosé Pine Dawn / Moon), using the app's `.dark` class to switch.
+Without a pair, the selected desktop palette applies in both modes.
+The style overrides palette variables without changing saved app settings.
+Fonts, corners, layout, and shadows keep the app's values. The browser toolbar's
+theme color remains controlled by Groovenet. The CSS variable names come from
+the app's internal theming surface and may need updating when Groovenet changes.
+Disable the style in Stylus to restore app colors; remove `groovenet` from
+`themes/catalog.json` to stop exporting it.
+
 ## Browser monospace font
 
 `mono-font.user.css` applies Maple Mono to code on github.com and linear.app,

@@ -78,6 +78,8 @@ its tab open to follow palette changes, or reimport after changing themes.
 Gmail receives `browser/gmail-theme.user.css` through the same workflow for
 its inbox, navigation, and compose UI; received email bodies retain a light
 reading surface. See [browser appearance](browser/README.md) for installation.
+Groovenet receives `browser/groovenet-theme.user.css` through the same Stylus
+workflow, mapping desktop colors onto its palette, accent, and status variables.
 Codex CLI uses its built-in `ansi` syntax theme while `terminal_themes` is
 configured, so code colors use the terminal's active ANSI palette.
 For running sessions, use `/theme` and select `ansi` once. Codex can still cache
@@ -1269,12 +1271,11 @@ setup rather than rerunning the copy-based GUI installers, which can replace
 links. Changes made in GUI Settings may also replace a settings link; check
 `./bootstrap.sh --packages herdr-app` afterward and reconcile with the checkout.
 
-The theme follows macOS appearance: Rosé Pine Dawn terminals in light mode and
-Rosé Pine Moon terminals in dark mode. Both themes keep the sidebar, tabs and
-other chrome dark. `settings.json` leaves `appearance` unset; `main-music` also
-sets the theme pair so an older saved theme pick cannot mask the setting.
-Herdr GUI is excluded from `themes/catalog.json` targets so `desktop-theme`
-does not replace this automatic pair. On another computer, sync this checkout
+The theme follows macOS appearance using the light/dark pair configured by
+`desktop-theme`. The default `main-music` layout's UI follows the same pair.
+`settings.json` leaves `appearance` unset; `main-music` also sets the generated
+theme pair. `desktop-theme` regenerates both appearances.
+On another computer, sync this checkout
 and Stow `herdr-app` on the computer running the GUI; the remote terminal host's
 appearance does not select the theme. macOS System Settings → Appearance
 controls switching (choose Auto for automatic switching).
