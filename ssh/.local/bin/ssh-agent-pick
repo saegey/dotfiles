@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Choose an agent from caller intent; never contact a socket during selection."""
+import argparse
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+
+
+def local_paths():
+    home = Path.home()
+    return (home / '.1password/agent.sock',
+            home / 'Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock')
+
+
+def mode():
+    value = os.environ.get('SSH_AGENT_MODE', 'auto')
+    if value not in ('auto', 'local', 'forwarded'):
+        raise ValueError('SSH_AGENT_MODE must be auto, local, or forwarded')
+    if value != 'auto':
+        return value
+    inherited = os.environ.get('SSH_AUTH_SOCK')
+    if os.environ.get('SSH_CONNECTION') and inherited:
+        if Path(inherited).resolve() not in [p.resolve() for p in local_paths()]:
+            return 'forwarded'
+    return 'local'
+
+
+def native_local():
+    standard, native = local_paths()
+    return not standard.exists() and native.exists()
+
+
+def selection():
+    chosen = mode()
+    if chosen == 'forwarded':
+        inherited = os.environ.get('SSH_AUTH_SOCK')
+        if not inherited:
+            raise ValueError('forwarded mode requires SSH_AUTH_SOCK; use ssh-agent-run forwarded --socket PATH -- COMMAND')
+        path = Path(inherited).expanduser().resolve()
+        if path in [p.resolve() for p in local_paths()]:
+            raise ValueError('forwarded mode points at local 1Password; supply this SSH session\'s forwarded socket')
+        return chosen, str(path)
+    standard, native = local_paths()
+    return chosen, str(native if native_local() else standard)
+
+
+def bounded(argv, env=None, timeout=2):
+    """Bound the whole process group, including SSH Match exec children."""
+    process = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        out, err = process.communicate(timeout=timeout)
+        return process.returncode, out, err
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+        return 124, '', 'timed out after %ss' % timeout
+
+
+def probe(path):
+    env = dict(os.environ, SSH_AUTH_SOCK=str(path))
+    code, out, err = bounded(['/usr/bin/ssh-add', '-l'], env=env)
+    if code == 0:
+        return 'responding (%s identities; approval not tested)' % len(out.splitlines())
+    if code == 1:
+        return 'responding, no identities'
+    if code == 124:
+        return err
+    return 'unavailable (ssh-add exit %s)' % code
+
+
+def doctor(host):
+    chosen, path = selection()
+    print('Policy: %s -> %s' % (chosen, path))
+    print('Reason: explicit SSH_AGENT_MODE=%s' % os.environ['SSH_AGENT_MODE']
+          if os.environ.get('SSH_AGENT_MODE', 'auto') != 'auto'
+          else 'Reason: own SSH session agent' if chosen == 'forwarded'
+          else 'Reason: local default (Herdr client location is not inferred)')
+    print('Selected agent: %s' % probe(path))
+    inherited = os.environ.get('SSH_AUTH_SOCK')
+    print('Shell SSH_AUTH_SOCK: %s' % (inherited or '(unset)'))
+    if inherited and Path(inherited).resolve() != Path(path).resolve():
+        print('Shell differs from policy: use ssh-agent-run %s -- COMMAND' % chosen)
+    code, out, err = bounded(['ssh', '-G', host], timeout=4)
+    if code:
+        print('SSH config: %s' % (err.strip() or 'exit %s' % code))
+    else:
+        print('SSH %s: %s' % (host, '; '.join(line for line in out.splitlines()
+              if line.startswith(('identityagent ', 'identityfile ', 'identitiesonly ')))))
+    for key in ('gpg.format', 'gpg.ssh.program', 'commit.gpgsign'):
+        code, out, err = bounded(['git', 'config', '--show-origin', '--get', key])
+        print('Git %s: %s' % (key, out.strip() or '(unset)'))
+    print('Git signer policy: same selected socket when gpg.ssh.program is ~/.local/bin/git-ssh-sign')
+    legacy = Path.home() / '.ssh/agent.sock'
+    if legacy.is_symlink():
+        print('Legacy shared symlink: %s -> %s (not consulted by this policy)' % (legacy, os.readlink(legacy)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    flags = parser.add_mutually_exclusive_group()
+    flags.add_argument('--is-forwarded', action='store_true')
+    flags.add_argument('--is-native-local', action='store_true')
+    flags.add_argument('--doctor', action='store_true')
+    parser.add_argument('--host', default='github.com')
+    args = parser.parse_args()
+    try:
+        if args.is_forwarded:
+            return 0 if mode() == 'forwarded' else 1
+        if args.is_native_local:
+            return 0 if mode() == 'local' and native_local() else 1
+        if args.doctor:
+            doctor(args.host)
+        else:
+            print(selection()[1])
+        return 0
+    except (ValueError, OSError) as exc:
+        print('ssh-agent-pick: %s' % exc, file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

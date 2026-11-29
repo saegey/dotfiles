@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Preview or install agent routing; back up replaced machine-local files."""
+import argparse
+from datetime import datetime
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def migrate_ssh(text):
+    # Remove only the legacy rules used by this dotfiles setup. Keep deployment
+    # includes, public-key choices, aliases, and trusted ForwardAgent hosts.
+    text = re.sub(r'^Match originalhost github\.com exec "SSH_AUTH_SOCK=\$HOME/\.ssh/agent\.sock /usr/bin/ssh-add -l >/dev/null 2>&1"\n  IdentityAgent ~/\.ssh/agent\.sock\n', '', text, flags=re.M)
+    text = re.sub(r'^Host github\.com\n  IdentityAgent ~/\.1password/agent\.sock\n', '', text, flags=re.M)
+    text = re.sub(r'^  IdentityAgent ~/\.ssh/agent\.sock\n', '', text, flags=re.M)
+    old_comments = (
+        '# GitHub prefers a responding forwarded agent, including persistent Herdr panes.',
+        "# When forwarding is unavailable, use this Mini's local 1Password agent.",
+        '# Use the latest forwarded agent for ordinary outgoing SSH connections.',
+        '# ~/.ssh/rc refreshes this symlink on incoming agent-forwarded connections.',
+        '# If the connection goes away, fail instead of prompting on this Mac.',
+    )
+    text = '\n'.join(line for line in text.split('\n') if line not in old_comments)
+    if 'ssh-add' in text and 'agent.sock' in text:
+        raise ValueError('Unrecognized agent probe remains in config.local; review it before installation')
+    return re.sub(r'\n{3,}', '\n\n', text)
+
+
+def migrate_rc(text):
+    block = ('if [ -S "$SSH_AUTH_SOCK" ] && [ "$SSH_AUTH_SOCK" != "$HOME/.ssh/agent.sock" ]; then\n'
+             '  ln -sf "$SSH_AUTH_SOCK" "$HOME/.ssh/agent.sock"\nfi\n')
+    if block not in text:
+        if 'agent.sock' in text:
+            raise ValueError('Unrecognized shared-agent hook in ~/.ssh/rc; review it before installation')
+        return text
+    text = text.replace(block, '')
+    # These comments accompanied the exact legacy hook; leave other rc work intact.
+    text = '\n'.join(line for line in text.split('\n') if not line.startswith((
+        '# Run by sshd at each login.', '# session\'s forwarded agent,',
+        '# fixed when the herdr server starts)')))
+    return text.rstrip() + '\n# Keep forwarded agents scoped to their SSH session; no shared symlink.\n'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--signing-profile', choices=['macM4mini'])
+    args = parser.parse_args()
+    home = Path.home()
+    links = {home / '.local/bin' / name: ROOT / 'ssh/.local/bin' / name
+             for name in ('ssh-agent-pick', 'ssh-agent-run', 'ssh-agent-doctor', 'git-ssh-sign')}
+    links[home / '.ssh/agent-routing.conf'] = ROOT / 'ssh/.ssh/agent-routing.conf'
+    changes = {}
+    for path, migrate in ((home / '.ssh/config.local', migrate_ssh), (home / '.ssh/rc', migrate_rc)):
+        if path.is_symlink():
+            raise ValueError('%s is a symlink; migrate its source explicitly' % path)
+        if path.exists():
+            previous = path.read_text()
+            replacement = migrate(previous)
+            if previous != replacement:
+                changes[path] = replacement
+    shared = home / '.ssh/config'
+    if not shared.is_file() or 'Include ~/.ssh/agent-routing.conf' not in shared.read_text():
+        raise ValueError('Install this checkout\'s shared ssh/.ssh/config first (Stow ssh)')
+    if args.signing_profile:
+        key = home / '.ssh/id_rsa_personal_github.pub'
+        result = subprocess.run(['ssh-keygen', '-lf', str(key)], capture_output=True, text=True)
+        if result.returncode or 'SHA256:qUNcLovARo25YlotH2mdEeKmqcvVmeZJPG7Nv5qGQtI' not in result.stdout:
+            raise ValueError('macM4mini signing profile requires its recorded public-key fingerprint')
+        links[home / '.config/git/machine.gitconfig'] = ROOT / 'git/.config/git/machines/macM4mini.gitconfig'
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    # Validate every operation before changing anything.
+    for target, source in links.items():
+        if target.exists() and target.is_dir():
+            raise ValueError('%s is a directory' % target)
+        if target.is_symlink() and target.resolve() == source:
+            continue
+        print('Link %s -> %s' % (target, source))
+    for path in changes:
+        print('Migrate %s (preserve a .before-agent-routing-* backup)' % path)
+    if not args.apply:
+        print('Preview only; add --apply to install.')
+        return
+    for target, source in links.items():
+        if target.is_symlink() and target.resolve() == source:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists() or target.is_symlink():
+            target.rename(target.with_name(target.name + '.before-agent-routing-' + stamp))
+        target.symlink_to(os.path.relpath(source, target.parent.resolve()))
+    for path, text in changes.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+        if path.exists():
+            path.rename(path.with_name(path.name + '.before-agent-routing-' + stamp))
+        path.write_text(text)
+        path.chmod(mode)
+    print('Installed. Existing shells: use ssh-agent-run local -- COMMAND, or start a new shell.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, OSError) as exc:
+        sys.exit('setup-ssh-agent: %s' % exc)
