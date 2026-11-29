@@ -1280,6 +1280,31 @@ and Stow `herdr-app` on the computer running the GUI; the remote terminal host's
 appearance does not select the theme. macOS System Settings → Appearance
 controls switching (choose Auto for automatic switching).
 
+The optional `main-music-moon-sidebar` layout adds an **Always dark sidebar**
+setting while the workspace follows the light/dark pair:
+
+```sh
+herdr-app do layout.switch --name main-music-moon-sidebar
+# Return to the original layout:
+herdr-app do layout.switch --name main-music
+```
+
+Click **Dark sidebar: On/Off** in its footer, or run **Toggle always dark sidebar**
+from the command palette. It defaults to on and persists across restarts.
+When off, the sidebar follows the workspace palette again without changing
+layouts. The setting applies only to sidebar copies configured with
+`sidebar_theme`; the original `main-music` layout continues to follow the workspace.
+
+This uses personal `moon-agents` and `moon-chrome` clones plus the Spaces mod's
+optional `sidebar_theme` prop, set to `dotfiles-desktop-dark`. Each sidebar mod
+reads that theme's full resolved palette; without the prop it uses the active
+workspace theme. The sidebar's blocks fill their container with the chosen palette.
+The dark palette follows the selected desktop preset: Moon with Rosé Pine,
+Mocha with Catppuccin, and so on.
+The Agents sort popup inherits the sidebar palette; other app dialogs follow
+the workspace. Herdr updates the shipped mods separately, so these clones may
+need refreshing when upstream sidebar behavior changes.
+
 Terminals and UI use Maple Mono NF at 13px with Option acting as Alt.
 Cmd-[ toggles the sidebar; Ctrl-Option-1..9 selects spaces;
 Ctrl-Option-J/K visits agents; Cmd-K (or Ctrl-Option-Shift-K) opens the picker;

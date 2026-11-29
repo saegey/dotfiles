@@ -1,0 +1,15 @@
+{
+  "place": "none",
+  "cloned_from": {
+    "name": "workspace-chrome",
+    "version": "0.1.18"
+  },
+  "palette": [
+    {
+      "title": "Toggle always dark sidebar",
+      "command": "moon-chrome.toggle-dark-sidebar",
+      "group": "Appearance",
+      "words": "theme light dark sidebar"
+    }
+  ]
+}
