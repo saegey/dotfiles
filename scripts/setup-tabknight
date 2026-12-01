@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Build the optional TabKnight trial; Chrome installation remains manual.
+set -euo pipefail
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+revision="8909b5ec8df620a64772faca1f195fad06691952" # TabKnight 0.34.3
+bun_version="1.4.5"
+local_dir="$root/browser/extensions/.local"
+source_dir="$local_dir/tabknight"
+runtime_dir="$local_dir/runtime"
+
+if [[ "${1:-}" == "--help" ]]; then
+  echo "Usage: scripts/setup-tabknight"
+  echo "Download and build pinned TabKnight; requires Git, Node.js, npm, and network access."
+  exit 0
+fi
+if [[ $# -ne 0 ]]; then
+  echo "Unexpected argument. Use --help for usage." >&2
+  exit 1
+fi
+for tool in git node npm; do
+  command -v "$tool" >/dev/null || { echo "Required command missing: $tool" >&2; exit 1; }
+done
+
+mkdir -p "$local_dir" "$runtime_dir"
+export npm_config_cache="$runtime_dir/npm-cache"
+export BUN_INSTALL_CACHE_DIR="$runtime_dir/bun-cache"
+
+if [[ ! -d "$source_dir" ]]; then
+  git clone https://github.com/AitorGallardo/tabknight.git "$source_dir"
+fi
+if [[ -n "$(git -C "$source_dir" status --porcelain --untracked-files=no)" ]]; then
+  echo "TabKnight source has local changes; resolve them before rebuilding." >&2
+  exit 1
+fi
+if ! git -C "$source_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
+  git -C "$source_dir" fetch origin "$revision"
+fi
+git -C "$source_dir" checkout --detach "$revision"
+
+# The npm-distributed Bun runtime stays inside the ignored trial directory.
+if [[ ! -x "$runtime_dir/node_modules/.bin/bun" ]] ||
+   [[ "$("$runtime_dir/node_modules/.bin/bun" --version)" != "$bun_version" ]]; then
+  npm install --prefix "$runtime_dir" --no-save --package-lock=false "bun@$bun_version"
+fi
+export PATH="$runtime_dir/node_modules/.bin:$PATH"
+cd "$source_dir"
+bun install --frozen-lockfile
+bun run build
+
+# Upstream's build does not propagate Tailwind's exit status; check its output.
+for asset in manifest.json index.js content/index.js popup/index.html popup/options.html popup/index.js popup/styles.css; do
+  if [[ ! -s "dist/$asset" ]]; then
+    echo "Build incomplete: missing dist/$asset" >&2
+    exit 1
+  fi
+done
+printf '\nTabKnight is ready. In chrome://extensions, enable Developer mode,\nchoose Load unpacked, and select:\n\n%s\n' "$source_dir/dist"

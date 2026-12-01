@@ -1,0 +1,57 @@
+/* Editable QuicKey skin. Rebuild with ./scripts/setup-quickey, then Reload in
+   chrome://extensions. Keep row heights and popup dimensions unchanged:
+   QuicKey's virtual list calculates them in JavaScript. */
+:root {
+  color-scheme: light dark;
+  --skin-bg: #faf4ed;
+  --skin-text: #575279;
+  --skin-muted: #797593;
+  --skin-selection: #f2e9e1;
+  --skin-border: #dfdad9;
+  --skin-accent: #286983;
+  --skin-font: "Maple Mono NF", "Maple Mono", -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --skin-bg: #232136;
+    --skin-text: #e0def4;
+    --skin-muted: #908caa;
+    --skin-selection: #393552;
+    --skin-border: #44415a;
+    --skin-accent: #9ccfd8;
+  }
+}
+
+* { font-family: var(--skin-font); }
+body {
+  --background: var(--skin-bg);
+  --color: var(--skin-text);
+}
+.search-box, .command-placeholder { --border-color: var(--skin-border); }
+.search-box input {
+  --color: var(--skin-text);
+  font-weight: 500;
+}
+.search-box input::placeholder, .command-placeholder {
+  --color: var(--skin-muted);
+  font-style: normal;
+}
+.options.icon, .search.icon, .clear.icon,
+.history.icon, .window.icon, .incognito.icon { --fill: var(--skin-muted); }
+.results-list-item { border-radius: 7px; }
+.results-list-item.selected { --background: var(--skin-selection); }
+.results-list-item div b { --color: var(--skin-accent); }
+.results-list-item div.url {
+  color: var(--skin-muted);
+  opacity: 1;
+}
+.results-list-item div.title-index,
+.results-list-item.selected div.title-index {
+  --color: var(--skin-muted);
+  --background: var(--skin-selection);
+}
+.options-button:hover,
+.results-list-item.selected:hover .close-button:hover {
+  --background: var(--skin-selection);
+}

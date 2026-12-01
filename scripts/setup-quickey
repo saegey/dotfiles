@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Build the optional QuicKey trial; Chrome installation remains manual.
+set -euo pipefail
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+revision="97639c2a433903e2612fcd8b6a5101c7b1157a2c" # QuicKey v2.0.2
+local_dir="$root/browser/extensions/.local"
+source_dir="$local_dir/quickey"
+
+if [[ "${1:-}" == "--help" ]]; then
+  echo "Usage: scripts/setup-quickey"
+  echo "Download and build pinned QuicKey; requires Git, Node.js, npm, and network access."
+  exit 0
+fi
+if [[ $# -ne 0 ]]; then
+  echo "Unexpected argument. Use --help for usage." >&2
+  exit 1
+fi
+for tool in git node npm; do
+  command -v "$tool" >/dev/null || { echo "Required command missing: $tool" >&2; exit 1; }
+done
+
+mkdir -p "$local_dir"
+export npm_config_cache="$local_dir/quickey-npm-cache"
+if [[ ! -d "$source_dir" ]]; then
+  git clone https://github.com/fwextensions/QuicKey.git "$source_dir"
+fi
+if [[ -n "$(git -C "$source_dir" status --porcelain --untracked-files=no)" ]]; then
+  echo "QuicKey source has local changes; resolve them before rebuilding." >&2
+  exit 1
+fi
+if ! git -C "$source_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
+  git -C "$source_dir" fetch origin "$revision"
+fi
+git -C "$source_dir" checkout --detach "$revision"
+cd "$source_dir"
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+
+for asset in manifest.json popup.html options.html js/sw.js js/background.js js/popup.js js/options.js; do
+  if [[ ! -s "build/out/$asset" ]]; then
+    echo "Build incomplete: missing build/out/$asset" >&2
+    exit 1
+  fi
+done
+# Build output is disposable; the editable skin lives in the dotfiles checkout.
+cat "$root/browser/extensions/quickey.css" >> build/out/css/popup.css
+printf '\nQuicKey is ready. In chrome://extensions, enable Developer mode,\nchoose Load unpacked, and select:\n\n%s\n' "$source_dir/build/out"
