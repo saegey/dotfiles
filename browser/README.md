@@ -1,5 +1,164 @@
 # Browser appearance
 
+## Vimium C tab-switcher trial
+
+```sh
+./scripts/setup-vimium-c --install-host
+```
+
+Requires Git, Node.js, npm, and network access. Builds
+[Vimium C](https://github.com/gdh1995/vimium-c) 2.13.3 at commit
+`719036af2cdc6eddd81465343af6e2690a0272eb` as a Chrome Manifest V3 extension.
+The upstream shrinkwrap pins dependencies. The script redirects one obsolete
+registry.nlark.com tarball URL to npmjs.org, retaining its version and integrity
+hash, then restores the upstream file. Dependency install scripts are disabled;
+the extension's own icon preparation runs explicitly. Sources, dependencies,
+cache, build output, and generated settings stay in `browser/extensions/.local/`
+(Git-ignored). This optional trial is not part of bootstrap. `--install-host`
+registers a native-messaging host in the current Mac user's Chrome directory;
+its paths are generated locally and are never committed. Run this command on
+each Mac after cloning/syncing dotfiles. It uses the system Python 3 interpreter.
+
+1. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**,
+   and select `browser/extensions/.local/vimium-c/dist` in this checkout.
+2. The extension connects to the native host and applies the tracked settings
+   and CSS automatically. No Options import is needed. When upgrading from the
+   earlier manual trial, click **Reload** once and accept any Chrome prompt for
+   the new native-messaging permission.
+3. Cmd-P is suggested automatically on fresh installs. If Chrome leaves a
+   conflict or an older assignment, visit `chrome://extensions/shortcuts`, clear
+   Cmd-P from QuicKey, and assign it to Vimium C's **User Customized 1** command.
+   This browser-owned binding is separate from Vimium C settings.
+4. Refresh an ordinary website tab and press **Cmd-P**. Type to search open tabs,
+   use arrow keys and Enter to switch, or Escape to dismiss.
+
+The profile disables default Vim key mappings (`unmapAll`), adds the tab picker
+and its Chrome shortcut, and disables settings sync for this local trial.
+The palette sits centered horizontally at 22% of the page height, caps its width
+at 760px, and shows up to eight matches with titles and URLs, without previews.
+Chrome restricts extension overlays on internal pages and the Chrome Web Store;
+start testing on a normal website.
+
+Edit `browser/extensions/vimium-c.css` for colors, fonts, and appearance. It uses
+the extension's supported **Custom CSS for Vimium C UI** feature, with Rosé Pine
+Dawn/Moon selected by Vimium C's dark-mode state. The trial explicitly enables
+**Auto switch between light and dark mode** to follow system appearance;
+the skin uses `body.has-dark`, so it also respects Vimium C's manual dark toggle
+instead of depending on an embedding website's color scheme.
+It takes layout inspiration from this
+[Spotlight-style theme](https://github.com/gdh1995/vimium-c/discussions/1440).
+The `--skin-*` variables control its colors and font. Edit the tracked CSS or
+settings JSON and the running extension applies the change within about a
+second. Saving these same preferences in Options writes them back into the
+tracked files automatically. Colors are independent of `desktop-theme` exports.
+Keep CSS dimensions consistent with the
+`vomnibarOptions.sizes` values in `browser/extensions/vimium-c.settings.json`.
+
+### Moving changes between Macs
+
+Commit/push the CSS and settings JSON from the Mac where you changed them, then
+pull on the other Mac. Its running extension picks up the file changes without
+an import or rebuild. The bridge does not run Git or push changes automatically.
+Only the preferences already in the tracked template plus custom CSS are managed;
+other Options, exclusions, browsing data, and machine-specific state stay local.
+Google settings sync remains disabled to avoid a second source of truth.
+
+For extension code/bridge updates, run `./scripts/setup-vimium-c`. Once the
+bridge is enabled, a completed build automatically reloads the extension. The
+host watches a completion marker, so intermediate build output cannot trigger
+a reload. Existing web pages may need a refresh after an extension code update.
+The stable manifest key preserves the extension ID across machines and checkouts.
+
+The native host is `scripts/vimium-c-native-host`; its Chrome registration is
+`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.dotfiles.vimium_c.json`.
+It connects only to this extension ID, uses no local network server, and watches
+files while Chrome keeps its native port connected. Invalid config retains the
+last applied browser settings. Writes are allowlisted, serialized, and atomic
+per file. If a browser save races with changes already on disk, disk wins; retry
+the Options edit after the new settings apply. Separate Chrome profiles sharing
+this host also share the managed preferences. Changes made while disconnected
+are replaced by the tracked files on reconnect; export them manually first if
+you need to preserve them. Error details appear in the extension service worker
+console. A failed connection retries each minute after the host is installed.
+
+After moving the checkout, rerun `./scripts/setup-vimium-c --install-host` and
+load its new folder in Chrome. Keep the output folder in place while loaded.
+Remove Vimium C from Chrome to end the trial; the native host then stops with
+the connection. Its Chrome registration can also be deleted. QuicKey and
+TabKnight can stay disabled while comparing them.
+
+## QuicKey extension trial
+
+Build the optional [QuicKey](https://github.com/fwextensions/QuicKey) trial:
+
+```sh
+./scripts/setup-quickey
+```
+
+Requires Git, Node.js, npm, and network access. The script pins release 2.0.2
+at commit `97639c2a433903e2612fcd8b6a5101c7b1157a2c` and uses `npm ci` with
+the upstream lockfile. This older release avoids the author's local-file
+dependency present in the newer 2.5.1 source. Dependency install scripts are
+disabled. Downloads, dependencies, cache, and build output stay in the ignored
+`browser/extensions/.local/` directory; this trial is not part of bootstrap.
+
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select this checkout's
+   `browser/extensions/.local/quickey/build/out` directory.
+3. Press **Ctrl-E** for the search popup, or **Ctrl-Q** for the recent-tab
+   switcher on macOS. Configure bindings at `chrome://extensions/shortcuts`.
+
+Keep the output folder in place while installed. Rerun the script to rebuild
+the same version, then click **Reload** in Chrome. Options remain local to the
+browser. To end the trial, remove QuicKey from `chrome://extensions`; its ignored
+source and cache directories can then be deleted. TabKnight can remain installed
+or be disabled while comparing the two.
+
+### QuicKey skin and centered search
+
+At `chrome://extensions/shortcuts`, assign **Cmd-P** to **Search in alt-tab-style
+popup** (clear it from **Activate the extension** first). This opens a separate
+window centered over Chrome, with search focused.
+
+Edit `browser/extensions/quickey.css` to customize the skin. It starts with
+Rosé Pine Dawn/Moon colors selected by macOS appearance and Maple Mono when
+installed. Change the `--skin-*` variables for colors and font, or add CSS rules.
+Run `./scripts/setup-quickey` and click **Reload** on QuicKey's extension card to
+apply edits; close and reopen the popup afterward. The script appends the skin
+after upstream CSS on each fresh build, without modifying the source checkout.
+Keep popup dimensions and row heights unchanged because the virtual list uses
+matching dimensions in JavaScript. Native window borders and title bars are
+controlled by Chrome/macOS. This skin is independent of `desktop-theme` exports.
+
+## TabKnight extension trial
+
+Build the optional [TabKnight](https://github.com/AitorGallardo/tabknight) trial:
+
+```sh
+./scripts/setup-tabknight
+```
+
+The script requires Git, Node.js, npm, and network access. It downloads source
+pinned to commit `8909b5ec8df620a64772faca1f195fad06691952` (version 0.34.3),
+installs a local Bun 1.4.5 runtime, and builds with the upstream frozen lockfile.
+Source, dependencies, runtime, and output stay in the Git-ignored
+`browser/extensions/.local/` directory. This trial is not part of bootstrap.
+
+In the Chrome profile where you want to try it:
+
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select this checkout's
+   `browser/extensions/.local/tabknight/dist` directory.
+3. Refresh existing website tabs, then press **Cmd-K** to open TabKnight.
+   Check or change bindings at `chrome://extensions/shortcuts` if needed.
+
+Keep that folder in place while installed. Rerunning the script rebuilds the
+same pinned version; click **Reload** on the extension card afterward. To
+upgrade deliberately, update the commit in the script, rebuild, and reload.
+Options and saved sessions remain browser-managed; they are not exported to Git.
+To end the trial, remove TabKnight from `chrome://extensions`. Its ignored local
+build directory can then be deleted.
+
 ## Chrome theme
 
 `desktop-theme` exports a Chrome theme in `browser/themes/chrome/`.

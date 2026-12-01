@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Build Vimium C with the dotfiles native-messaging integration.
+set -euo pipefail
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+revision="719036af2cdc6eddd81465343af6e2690a0272eb" # Vimium C 2.13.3
+local_dir="$root/browser/extensions/.local"
+source_dir="$local_dir/vimium-c"
+install_host=false
+
+if [[ "${1:-}" == "--help" ]]; then
+  echo "Usage: scripts/setup-vimium-c [--install-host]"
+  echo "Build pinned Vimium C with automatic settings sync; requires Git, Node.js, npm, and network."
+  exit 0
+fi
+if [[ $# -eq 1 && "$1" == "--install-host" ]]; then
+  install_host=true
+elif [[ $# -ne 0 ]]; then
+  echo "Unexpected argument. Use --help for usage." >&2
+  exit 1
+fi
+for tool in git node npm; do
+  command -v "$tool" >/dev/null || { echo "Required command missing: $tool" >&2; exit 1; }
+done
+mkdir -p "$local_dir"
+export npm_config_cache="$local_dir/vimium-c-npm-cache"
+if [[ ! -d "$source_dir" ]]; then
+  git clone https://github.com/gdh1995/vimium-c.git "$source_dir"
+fi
+if [[ -n "$(git -C "$source_dir" status --porcelain --untracked-files=no)" ]]; then
+  echo "Vimium C source has local changes; resolve them before rebuilding." >&2
+  exit 1
+fi
+if ! git -C "$source_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
+  git -C "$source_dir" fetch origin "$revision"
+fi
+git -C "$source_dir" checkout --detach "$revision"
+cd "$source_dir"
+
+# Upstream pins one tarball to an unavailable registry mirror. Fetch the same
+# version from npm, retaining the shrinkwrap's integrity hash and all versions.
+trap 'git show "$revision:npm-shrinkwrap.json" > npm-shrinkwrap.json' EXIT
+node - <<'JS'
+const fs = require('node:fs');
+const path = 'npm-shrinkwrap.json';
+const data = fs.readFileSync(path, 'utf8').replaceAll(
+  'https://registry.nlark.com/source-map-support/download/source-map-support-0.5.20.tgz',
+  'https://registry.npmjs.org/source-map-support/-/source-map-support-0.5.20.tgz');
+fs.writeFileSync(path, data);
+JS
+npm ci --prefer-offline --fetch-retries=0 --ignore-scripts --no-audit --no-fund
+git show "$revision:npm-shrinkwrap.json" > npm-shrinkwrap.json
+trap - EXIT
+npm run prepare
+# Compile our integration against upstream's settings API, then restore source.
+if [[ -e background/dotfiles_sync.ts ]]; then
+  echo 'Unexpected background/dotfiles_sync.ts; move it aside before rebuilding.' >&2
+  exit 1
+fi
+restore_source() {
+  node -e 'require("node:fs").unlinkSync("background/dotfiles_sync.ts")'
+}
+cp "$root/browser/extensions/vimium-c-sync.ts" background/dotfiles_sync.ts
+trap restore_source EXIT
+BUILD_BTypes=1 BUILD_MV3=1 BUILD_MinCVer=119 BUILD_NeedCommit=0 ./node_modules/.bin/gulp dist
+restore_source
+trap - EXIT
+
+node - "$root" <<'JS'
+const fs = require('node:fs');
+const root = process.argv[2];
+const settings = JSON.parse(fs.readFileSync(`${root}/browser/extensions/vimium-c.settings.json`, 'utf8'));
+settings.userDefinedCss = fs.readFileSync(`${root}/browser/extensions/vimium-c.css`, 'utf8');
+fs.writeFileSync(`${root}/browser/extensions/.local/vimium-c-settings.json`, JSON.stringify(settings, null, 2) + '\n');
+const manifest = JSON.parse(fs.readFileSync('dist/manifest.json', 'utf8'));
+if (manifest.manifest_version !== 3) throw new Error('Expected Manifest V3');
+manifest.permissions = [...new Set([...manifest.permissions, 'nativeMessaging', 'alarms'])];
+manifest.commands.userCustomized1.suggested_key = {mac: 'Command+P'};
+fs.writeFileSync('dist/manifest.json', JSON.stringify(manifest, null, 2) + '\n');
+// Upstream's MV3 worker explicitly imports its AMD modules; add ours last so
+// the normal settings hooks and sync restoration are ready before connecting.
+const workerPath = 'dist/background/worker.js';
+const bridgeImport = '\nimport "./dotfiles_sync.js";\n';
+fs.writeFileSync(workerPath, fs.readFileSync(workerPath, 'utf8').split(bridgeImport).join('') + bridgeImport);
+for (const asset of [manifest.background.service_worker, manifest.action.default_popup,
+    'front/vomnibar.html', 'front/vomnibar.js', 'background/dotfiles_sync.js']) {
+  if (!fs.statSync(`dist/${asset}`).isFile()) throw new Error(`Missing asset: ${asset}`);
+}
+// Publish completion last: the connected host reloads only a completed build.
+fs.writeFileSync('dist/dotfiles-build.json.tmp', JSON.stringify({build: require('node:crypto').randomUUID()}));
+fs.renameSync('dist/dotfiles-build.json.tmp', 'dist/dotfiles-build.json');
+JS
+if [[ "$install_host" == true ]]; then
+  "$root/scripts/vimium-c-native-host" --install
+fi
+printf '\nInitial setup on each Mac:\n  ./scripts/vimium-c-native-host --install\n\nLoad unpacked in Chrome:\n%s\n' "$source_dir/dist"
+echo 'Existing installations: reload once to enable the new nativeMessaging permission.'
+echo 'Then tracked settings/CSS and saved Options edits sync automatically; completed rebuilds reload automatically.'
+echo 'Cmd-P is suggested by the manifest; resolve any existing conflict at chrome://extensions/shortcuts.'

@@ -1,0 +1,18 @@
+{
+  "name": "Vimium C",
+  "environment": { "platform": "mac" },
+  "vimSync": false,
+  "autoDarkMode": 2,
+  "grabBackFocus": false,
+  "keyMappings": [
+    "unmapAll",
+    "map <m-p> Vomnibar.activateTabSelection",
+    "shortcut userCustomized1 command=Vomnibar.activateTabSelection"
+  ],
+  "vomnibarOptions": {
+    "maxMatches": 8,
+    "queryInterval": 100,
+    "sizes": "77,3,44,0.8,760",
+    "styles": "mono-url"
+  }
+}

@@ -1,0 +1,202 @@
+#!/usr/bin/python3
+"""Bidirectional, allowlisted Vimium C settings sync over Chrome native messaging."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+import shlex
+import struct
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+HOST_NAME = 'com.dotfiles.vimium_c'
+KEYS = {'vimSync', 'autoDarkMode', 'grabBackFocus', 'keyMappings', 'vomnibarOptions'}
+
+
+def atomic_write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(prefix='.' + path.name, dir=str(path.parent))
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            stream.write(text)
+        os.replace(temp, path)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def validate(values):
+    if not isinstance(values, dict) or set(values) - (KEYS | {'userDefinedCss'}):
+        raise ValueError('Unsupported settings key')
+    for key, value in values.items():
+        if key == 'vimSync' and value is not False:
+            raise ValueError('Chrome settings sync must remain disabled for dotfiles sync')
+        if key == 'grabBackFocus' and type(value) is not bool:
+            raise ValueError('grabBackFocus must be boolean')
+        if key == 'autoDarkMode' and (type(value) is not int or value not in (0, 1, 2)):
+            raise ValueError('autoDarkMode must be 0, 1, or 2')
+        if key in ('keyMappings', 'userDefinedCss') and not isinstance(value, str):
+            raise ValueError(key + ' must be text')
+        if key == 'vomnibarOptions':
+            if not isinstance(value, dict) or set(value) - {'maxMatches', 'queryInterval', 'sizes', 'styles', 'actions'}:
+                raise ValueError('Unsupported Vomnibar options')
+            for name in ('maxMatches', 'queryInterval'):
+                if name not in value or type(value[name]) is not int or value[name] < 0:
+                    raise ValueError('Invalid ' + name)
+            if not all(isinstance(value.get(name), str) for name in ('sizes', 'styles')):
+                raise ValueError('Vomnibar sizes and styles must be text')
+            if 'actions' in value and not isinstance(value['actions'], str):
+                raise ValueError('Vomnibar actions must be text')
+    return values
+
+
+class State:
+    def __init__(self, root):
+        self.base = Path(root) / 'browser/extensions'
+        self.local = self.base / '.local'
+        self.local.mkdir(parents=True, exist_ok=True)
+        self.config = self.base / 'vimium-c.settings.json'
+        self.css = self.base / 'vimium-c.css'
+        self.marker = self.local / 'vimium-c/dist/dotfiles-build.json'
+
+    def snapshot(self):
+        config, css = self.config.read_text(), self.css.read_text()
+        data = json.loads(config)
+        values = {key: value for key, value in data.items() if key in KEYS}
+        if isinstance(values.get('keyMappings'), list):
+            values['keyMappings'] = '\n'.join(values['keyMappings'])
+        values['userDefinedCss'] = css
+        validate(values)
+        revision = hashlib.sha256((config + '\0' + css).encode()).hexdigest()
+        return {'type': 'settings', 'revision': revision, 'values': values}
+
+    def export(self, message):
+        changes = validate(message.get('changes'))
+        with (self.local / 'vimium-c-sync.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            current = self.snapshot()
+            if message.get('revision') != current['revision']:
+                raise ValueError('Files changed meanwhile; disk settings take priority. Retry the edit after sync.')
+            if set(changes) - set(current['values']):
+                raise ValueError('Only settings already tracked in dotfiles may be exported')
+            data = json.loads(self.config.read_text())
+            for key, value in changes.items():
+                if key != 'userDefinedCss':
+                    data[key] = value.split('\n') if key == 'keyMappings' else value
+            if any(key != 'userDefinedCss' for key in changes):
+                atomic_write(self.config, json.dumps(data, indent=2, ensure_ascii=False) + '\n')
+            if 'userDefinedCss' in changes:
+                atomic_write(self.css, changes['userDefinedCss'])
+            return self.snapshot()
+
+    def build(self):
+        try:
+            return json.loads(self.marker.read_text())['build']
+        except (OSError, ValueError, KeyError):
+            return None
+
+
+def receive(stream):
+    def read_exact(size):
+        data = b''
+        while len(data) < size:
+            chunk = stream.read(size - len(data))
+            if not chunk:
+                break
+            data += chunk
+        return data
+    header = read_exact(4)
+    if not header:
+        return None
+    if len(header) != 4:
+        raise ValueError('Truncated native message header')
+    size = struct.unpack('=I', header)[0]
+    if size > 1024 * 1024:
+        raise ValueError('Native message too large')
+    data = read_exact(size)
+    if len(data) != size:
+        raise ValueError('Truncated native message')
+    return json.loads(data)
+
+
+def send(value):
+    data = json.dumps(value, ensure_ascii=False).encode()
+    if len(data) > 1024 * 1024:
+        raise ValueError('Native message too large')
+    sys.stdout.buffer.write(struct.pack('=I', len(data)) + data)
+    sys.stdout.buffer.flush()
+
+
+def serve(root):
+    state, revision, error, build = State(root), None, None, None
+    # Unbuffered input prevents select() from missing a message read ahead by Python.
+    with os.fdopen(os.dup(sys.stdin.fileno()), 'rb', buffering=0) as incoming:
+        while True:
+            if select.select([incoming], [], [], 1)[0]:
+                message = receive(incoming)
+                if message is None:
+                    return
+                try:
+                    if message.get('type') != 'export':
+                        raise ValueError('Unsupported native message')
+                    state.export(message)
+                except (OSError, ValueError, TypeError) as exc:
+                    send({'type': 'error', 'message': str(exc)})
+                    revision = None  # reapply the current files after rejected edits
+            try:
+                with (state.local / 'vimium-c-sync.lock').open('a') as lock:
+                    fcntl.flock(lock, fcntl.LOCK_SH)
+                    snapshot = state.snapshot()
+                if snapshot['revision'] != revision:
+                    send(snapshot)
+                    revision = snapshot['revision']
+                error = None
+            except (OSError, ValueError, TypeError) as exc:
+                if str(exc) != error:
+                    error = str(exc)
+                    send({'type': 'error', 'message': error})
+            current = state.build()
+            if build and current and current != build:
+                send({'type': 'reload'})
+                return
+            build = current or build
+
+
+def install(root, preview=False):
+    import base64
+    root = Path(root)
+    manifest = json.loads((root / 'browser/extensions/.local/vimium-c/dist/manifest.json').read_text())
+    digest = hashlib.sha256(base64.b64decode(manifest['key'])).hexdigest()[:32]
+    extension_id = ''.join(chr(ord('a') + int(char, 16)) for char in digest)
+    wrapper = root / 'browser/extensions/.local/vimium-c-native-launcher'
+    target = Path.home() / 'Library/Application Support/Google/Chrome/NativeMessagingHosts' / (HOST_NAME + '.json')
+    host = {'name': HOST_NAME, 'description': 'Dotfiles Vimium C settings bridge',
+            'path': str(wrapper), 'type': 'stdio',
+            'allowed_origins': ['chrome-extension://' + extension_id + '/']}
+    if not preview:
+        atomic_write(wrapper, '#!/bin/sh\nexec ' + shlex.quote(sys.executable) + ' ' +
+                     shlex.quote(str(root / 'scripts/vimium-c-native-host')) + ' "$@"\n')
+        wrapper.chmod(0o755)
+        atomic_write(target, json.dumps(host, indent=2) + '\n')
+    print(('Would install: ' if preview else 'Installed: ') + str(target))
+    print('Allowed extension: ' + extension_id)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--install', action='store_true')
+    parser.add_argument('--preview', action='store_true')
+    # Chrome supplies the calling extension origin as an argument.
+    parser.add_argument('origin', nargs='?')
+    args = parser.parse_args()
+    if args.install or args.preview:
+        install(ROOT, args.preview)
+    else:
+        try:
+            serve(ROOT)
+        except (BrokenPipeError, EOFError):
+            pass
