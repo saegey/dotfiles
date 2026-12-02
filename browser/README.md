@@ -39,18 +39,25 @@ at 760px, and shows up to eight matches with titles and URLs, without previews.
 Chrome restricts extension overlays on internal pages and the Chrome Web Store;
 start testing on a normal website.
 
-Edit `browser/extensions/vimium-c.css` for colors, fonts, and appearance. It uses
-the extension's supported **Custom CSS for Vimium C UI** feature, with Rosé Pine
-Dawn/Moon selected by Vimium C's dark-mode state. The trial explicitly enables
-**Auto switch between light and dark mode** to follow system appearance;
-the skin uses `body.has-dark`, so it also respects Vimium C's manual dark toggle
-instead of depending on an embedding website's color scheme.
-It takes layout inspiration from this
+Edit `browser/extensions/vimium-c.css` for fonts, layout, and appearance. The
+`/* desktop-theme palette */` marker receives colors from the active
+`desktop-theme` light/dark pair through the native host, without writing generated
+colors into Git. Run `desktop-theme catppuccin`, `desktop-theme rose-pine`, or
+`desktop-theme --terminal-preset solarized` to change the pair; editing the
+selected palette JSON also updates the popup within about a second. The local
+selection takes priority over the shared catalog defaults.
+
+The trial enables **Auto switch between light and dark mode**. On macOS the
+native bridge reads OS appearance directly in automatic mode, so a fixed Chrome
+theme cannot pin the popup to one appearance. Manual Vimium C light/dark settings
+still select the matching half of the pair. Without a configured pair, both
+modes use the selected desktop palette.
+
+Layout and font edits still sync both ways through Vimium C Options. Generated
+palette declarations are replaced with the marker when saving back to the tracked
+CSS; edit palette JSON to change colors, and keep the marker when editing Options.
+The skin takes layout inspiration from this
 [Spotlight-style theme](https://github.com/gdh1995/vimium-c/discussions/1440).
-The `--skin-*` variables control its colors and font. Edit the tracked CSS or
-settings JSON and the running extension applies the change within about a
-second. Saving these same preferences in Options writes them back into the
-tracked files automatically. Colors are independent of `desktop-theme` exports.
 Keep CSS dimensions consistent with the
 `vomnibarOptions.sizes` values in `browser/extensions/vimium-c.settings.json`.
 
@@ -159,115 +166,56 @@ Options and saved sessions remain browser-managed; they are not exported to Git.
 To end the trial, remove TabKnight from `chrome://extensions`. Its ignored local
 build directory can then be deleted.
 
-## Chrome theme
+## Live website colors
 
-`desktop-theme` exports a Chrome theme in `browser/themes/chrome/`.
-With an active `terminal_themes` pair, this folder contains its dark palette;
-`browser/themes/chrome-light/` and `browser/themes/chrome-dark/` contain the
-individual appearances. `desktop-theme --terminal-preset NAME` regenerates all
-three from the selected pair. Without a pair, the main folder uses the selected
-shared desktop palette. Custom palettes use the same export. This changes
-browser chrome (frame, toolbar, tabs, address field and new-tab colors), not
-the content of websites.
-The export includes solid active/inactive frame PNGs, explicit background-tab
-colors, and neutral frame tints to improve coverage of Chrome's vertical tabs.
-Chrome's native sidebar coverage varies by version; reapply the export to
-check the result in the installed version.
+The Vimium C native bridge now delivers GitHub, Gmail, and Groovenet theme CSS
+alongside its settings. Rebuild once with `./scripts/setup-vimium-c`; if Chrome
+asks, accept the added scripting/site permissions. The build reloads an already
+connected extension. No separate extension or open Stylus installer is needed.
+Disable the old **Dotfiles Desktop** color styles in Stylus to avoid competing
+rules. The separate monospace style can remain enabled.
 
-To try it in your chosen Chrome profile:
+On macOS the native host reads system appearance for GitHub and Gmail,
+independently of their saved account theme and Chrome’s custom theme. On other
+platforms the generated CSS uses `prefers-color-scheme`. Groovenet follows its app `.dark` class. The configured light/dark
+pair comes from the machine-local selection (or the catalog default). Edits to
+palettes, selection, and the CSS renderer are checked about once a second and
+applied to open tabs; navigation reapplies them. Invalid input keeps the last
+applied theme. The bridge generates CSS directly from palettes, so no exports
+need committing. Native browser chrome is outside this bridge.
 
-1. Open `chrome://extensions` and enable **Developer mode**.
-2. Click **Load unpacked** and select this checkout's `browser/themes/chrome`
-   directory (dark), or `browser/themes/chrome-light` / `chrome-dark` for a
-   specific appearance. Each folder contains `manifest.json`.
-3. Accept any theme confirmation Chrome shows.
+Only github.com, mail.google.com, and groovenet.home.arpa receive styles. CSS is
+inserted at user origin through Chrome's scripting API. Removing a site from the
+catalog targets removes the injected CSS on the next update. Gmail message
+bodies retain a light surface, preserving sender-defined formatting.
 
-The export is a theme-only extension: no scripts or permissions. It is an
-imported copy; Chrome does not automatically follow edits to its manifest.
-After changing the desktop palette, reapply the folder through **Load unpacked**
-(or reload it if your Chrome version exposes that control). It applies per
-profile. You can return to Chrome's default from **Settings → Appearance →
-Reset to default**. Remove `chrome` from `themes/catalog.json` to stop exports.
+## Chrome frame and sidebar
 
-Chrome custom themes do not automatically switch between these exports when
-macOS appearance changes. Reapply the light or dark folder manually.
-This is an export with manual application, not a live Chrome integration.
-Vivaldi supports editable themes, ZIP imports and schedules, but its documented
-interface does not provide an external command to apply arbitrary palette
-changes live. Firefox offers a WebExtension `theme.update` API if a future
-browser integration needs fully automatic color updates.
+Run `desktop-theme rose-pine` (or another family). Machine-local exports live in
+`browser/extensions/.local/appearance/themes/`:
+
+- `chrome-sidebar`: dark sidebar/frame, toolbar, and address field with readable
+  light text. Stays dark in both OS appearances.
+- `chrome-light` and `chrome-dark`: a single appearance throughout.
+- `chrome`: the dark export when a light/dark pair is configured.
+
+Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and
+select the desired folder. Keep that folder in place. Chrome imports a copy;
+reapply after changing palettes. Native Chrome themes cannot run JavaScript and
+this integration does not automatically switch or reload the browser frame.
+The sidebar export stays dark across OS appearance changes; website
+content follows OS appearance separately. Sidebar coverage depends on Chrome's
+version; verify selected and background tabs, hover text, and an inactive window.
+Return to the default in **Settings → Appearance → Reset to default**.
+
+`desktop-theme --source-only` explicitly regenerates the older tracked exports
+under `browser/themes/` and the Stylus `.user.css` files. Those files remain
+available for manual import. Ordinary switches leave them untouched, saving the
+selection in ignored `themes/.local/selection.json` instead. Other machines use
+the catalog defaults until you select a local family there.
 
 References: [Chrome themes](https://developer.chrome.com/docs/extensions/develop/ui/themes),
-[Vivaldi themes](https://help.vivaldi.com/desktop/appearance-customization/browser-themes/),
-[Firefox theme API](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/theme/update).
-
-## GitHub website colors
-
-`desktop-theme <id>` also generates `browser/github-theme.user.css` for Stylus.
-It maps the shared palette onto GitHub's Primer color variables: page and panel
-backgrounds, borders, text, links, buttons, syntax highlighting, and diff colors.
-Additions and deletions retain separate tinted backgrounds. Light palettes use
-light appearance. This style only applies to github.com and can be installed
-alongside the existing monospace style below.
-
-In Stylus, open **Manage**, then drag `github-theme.user.css` from Finder onto
-that page and click **Install style**. Refresh a GitHub tab to check the result.
-For changes to follow `desktop-theme`, enable **Live reload** in the installer
-and keep that installer tab open. Current Chromium versions support watching
-the individually dropped file, without enabling access to every file URL.
-When the installer is closed, reimport the file after switching palettes.
-Stylus stores an imported copy; regenerating the file alone does not change it.
-See [Stylus local-file/live reload instructions](https://github.com/openstyles/stylus/wiki/Writing-UserCSS#live-reload-on-the-fly-previewing).
-
-Remove `github` from `themes/catalog.json` to stop generating this export;
-disable the style in Stylus to restore GitHub's own colors. GitHub may add
-components or change its CSS tokens, so check a repository, an issue, and a diff
-after installing. This does not change your GitHub account appearance setting.
-Token references: [Primer theme reference](https://primer.style/product/getting-started/react/theme-reference/).
-
-## Gmail website colors
-
-`desktop-theme <id>` generates `browser/gmail-theme.user.css` for Stylus.
-Install it from **Stylus → Manage** by dragging the file onto that page, then
-click **Install style**. As with the GitHub export, enable **Live reload** and
-leave its installer tab open to follow palette changes; otherwise reimport.
-
-The style is limited to mail.google.com. It colors Gmail's navigation, search,
-inbox rows, menus, reading-pane chrome, and compose UI, preserving unread weight
-and a distinct selected-row state. It supports both light and dark palettes.
-Received message bodies stay on a light surface with dark default text;
-sender-defined colors, links, images, and layouts remain intact. This keeps
-rich newsletters and receipts readable without image inversion. Compose
-formatting is inherited normally, rather than overriding every child element.
-
-The export changes no Gmail settings or message data. Disable the style in
-Stylus to restore Gmail's own appearance; remove `gmail` from
-`themes/catalog.json` to stop exporting it. Gmail changes its generated class
-names over time, so check an inbox, an opened message, and a compose window
-after installing. Chat and other embedded Google apps are outside this style.
-
-## Groovenet website colors
-
-`desktop-theme <id>` generates `browser/groovenet-theme.user.css` for Stylus,
-scoped to `groovenet.home.arpa`. It maps the shared desktop palette onto
-Groovenet's `--gn-*` colors, including accent states and missing, analysis,
-genre, and success badges. Muted text and badge foregrounds are adjusted toward
-the palette's foreground for readable contrast.
-
-In Chrome, open **Stylus → Manage**, drag `groovenet-theme.user.css` onto the
-page, and click **Install style**. Refresh Groovenet. Enable **Live reload**
-and keep the installer tab open to follow regenerated files; otherwise reimport
-after switching desktop palettes.
-
-With `terminal_themes` configured, Groovenet follows that light/dark pair
-(currently Rosé Pine Dawn / Moon), using the app's `.dark` class to switch.
-Without a pair, the selected desktop palette applies in both modes.
-The style overrides palette variables without changing saved app settings.
-Fonts, corners, layout, and shadows keep the app's values. The browser toolbar's
-theme color remains controlled by Groovenet. The CSS variable names come from
-the app's internal theming surface and may need updating when Groovenet changes.
-Disable the style in Stylus to restore app colors; remove `groovenet` from
-`themes/catalog.json` to stop exporting it.
+[Chrome CSS injection](https://developer.chrome.com/docs/extensions/reference/api/scripting).
 
 ## Browser monospace font
 

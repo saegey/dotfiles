@@ -27,6 +27,40 @@ def copy_configs(root):
 
 
 class DesktopThemeTests(unittest.TestCase):
+    def test_local_switch_preserves_templates_and_materializes_stow_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root, home = Path(directory) / 'repo', Path(directory) / 'home'
+            root.mkdir()
+            home.mkdir()
+            copy_configs(root)
+            (home / '.config').mkdir()
+            (home / '.config/ghostty').symlink_to(root / 'ghostty/.config/ghostty')
+            original = {p: p.read_bytes() for p in root.rglob('*') if p.is_file()}
+            pair = {'light': 'rose-pine-dawn', 'dark': 'rose-pine-moon'}
+            result = THEME['local_render'](root, THEME['palette'](root, 'nord'),
+                                           ['ghostty', 'github', 'chrome'], home, None, pair)
+            self.assertEqual(original, {p: p.read_bytes() for p in root.rglob('*') if p.is_file()})
+            links = THEME['detach_local_links'](result, root, home)
+            THEME['write_files'](result)
+            self.assertFalse((home / '.config/ghostty').is_symlink())
+            self.assertEqual(original, {p: p.read_bytes() for p in original})
+            self.assertIn('light:dotfiles-desktop-light', (home / '.config/ghostty/config').read_text())
+            sidebar = root / 'browser/extensions/.local/appearance/themes/chrome-sidebar/manifest.json'
+            manifest = json.loads(sidebar.read_text())
+            self.assertNotEqual(manifest['theme']['colors']['frame'], manifest['theme']['colors']['toolbar'])
+            THEME['restore_local_links'](links)
+            self.assertTrue((home / '.config/ghostty').is_symlink())
+
+    def test_website_pair_follows_os_instead_of_account_setting(self):
+        colors = {mode: THEME['palette'](ROOT, key)['colors'] for mode, key in
+                  {'light': 'rose-pine-dawn', 'dark': 'rose-pine-moon'}.items()}
+        for site in ('github', 'gmail'):
+            css = THEME['website_style'](site, colors['dark'], colors)
+            for mode in ('light', 'dark'):
+                self.assertIn(f'@media (prefers-color-scheme: {mode})', css)
+                self.assertIn(colors[mode]['background'], css)
+            self.assertEqual(css.count('@-moz-document'), 1)
+
     def test_personal_layout_uses_generated_pair_without_duplicate_backgrounds(self):
         layout = json.loads((ROOT / 'herdr-app/.config/herdr-app/layouts/main-music.json').read_text())
         self.assertTrue(layout['window_blur'])

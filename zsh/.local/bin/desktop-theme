@@ -12,7 +12,7 @@ import plistlib
 import struct
 import subprocess
 import sys
-import tomllib
+import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -363,6 +363,38 @@ def gmail_style(c):
     return text
 
 
+def website_style(site, colors, modes=None):
+    """Use OS appearance, independently of a website's saved account theme."""
+    renderer = {'github': github_style, 'gmail': gmail_style, 'groovenet': groovenet_style}[site]
+    if site == 'groovenet':
+        return renderer(colors, modes)
+    if not modes:
+        return renderer(colors)
+    original = renderer(modes['light'])
+    header, _ = original.split('@-moz-document', 1)
+    domain = {'github': 'github.com', 'gmail': 'mail.google.com'}[site]
+    blocks = []
+    for mode in ('light', 'dark'):
+        body = renderer(modes[mode]).split('@-moz-document', 1)[1].split('{', 1)[1].rsplit('}', 1)[0]
+        blocks.append(f'  @media (prefers-color-scheme: {mode}) {{\n{body}  }}\n')
+    return header + f'@-moz-document domain("{domain}") {{\n' + ''.join(blocks) + '}\n'
+
+
+def chrome_sidebar_assets(dark):
+    generated = assets('chrome', dark)
+    manifest = json.loads(generated['browser/themes/chrome/manifest.json'])
+    manifest['name'] = 'Dotfiles Desktop — Dark Sidebar'
+    colors = manifest['theme']['colors']
+    for key in ('frame', 'frame_inactive', 'background_tab', 'background_tab_inactive'):
+        colors[key] = [int(dark['panel'][i:i+2], 16) for i in (1, 3, 5)]
+    for key in ('tab_background_text', 'tab_background_text_inactive'):
+        colors[key] = [int(dark['foreground'][i:i+2], 16) for i in (1, 3, 5)]
+    generated['browser/themes/chrome/manifest.json'] = dump(manifest)
+    for name in ('frame.png', 'frame-inactive.png'):
+        generated['browser/themes/chrome/' + name] = frame_png(dark['panel'])
+    return {path.replace('/chrome/', '/chrome-sidebar/'): value for path, value in generated.items()}
+
+
 def frame_png(color):
     """A solid frame image makes the theme supply a frame asset as well as colors."""
     rgb = bytes(int(color[i:i+2], 16) for i in (1, 3, 5))
@@ -566,6 +598,9 @@ def home_path(home, relative):
 
 def codex_config(text, theme_name="dotfiles-desktop"):
     """Update only tui.theme, retaining machine-local settings and comments."""
+    # Website rendering also runs inside Chrome's Python 3.9 native host.
+    # TOML parsing is only needed when updating the Codex desktop config.
+    import tomllib
     tomllib.loads(text)
     section = re.search(r'^\[tui\][^\n]*\n(?P<body>.*?)(?=^\s*\[|\Z)', text,
                         re.MULTILINE | re.DOTALL)
@@ -596,8 +631,8 @@ def render(root, theme, targets, home=None, codex_home=None, terminal_themes=Non
                 raise ValueError(f'terminal_themes.{mode} must use a {mode} palette')
     result = {}
     for app in targets:
-        if app == 'groovenet':
-            result[root / 'browser/groovenet-theme.user.css'] = groovenet_style(theme['colors'], terminal_colors)
+        if app in ('github', 'gmail', 'groovenet'):
+            result[root / f'browser/{app}-theme.user.css'] = website_style(app, theme['colors'], terminal_colors)
             continue
         if app == 'matcha':
             generated = assets(app, theme['colors'])
@@ -629,6 +664,7 @@ def render(root, theme, targets, home=None, codex_home=None, terminal_themes=Non
             colors = terminal_colors['dark'] if app == 'chrome' and terminal_colors else theme['colors']
             result.update({root / path: value for path, value in assets(app, colors).items()})
             if app == 'chrome' and terminal_colors:
+                result.update({root / path: value for path, value in chrome_sidebar_assets(terminal_colors['dark']).items()})
                 for mode, colors in terminal_colors.items():
                     for path, value in assets(app, colors).items():
                         variant = path.replace('browser/themes/chrome/', 'browser/themes/chrome-' + mode + '/')
@@ -759,13 +795,86 @@ def write_files(rendered):
         raise
 
 
+def local_render(root, theme, targets, home, codex_home, terminal_themes):
+    with tempfile.TemporaryDirectory(prefix='desktop-theme-') as directory:
+        staging = Path(directory)
+        shutil.copytree(root / 'themes', staging / 'themes', ignore=shutil.ignore_patterns('.local'))
+        for relative in CONFIGS.values():
+            dest = staging / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            local = home_path(home, relative)
+            shutil.copyfile(local if local.exists() else root / relative, dest)
+        rendered = render(staging, theme, targets, terminal_themes=terminal_themes)
+        result = {}
+        for path, content in rendered.items():
+            relative = path.relative_to(staging)
+            if relative.parts[0] == 'browser':
+                dest = root / 'browser/extensions/.local/appearance' / Path(*relative.parts[1:])
+            elif relative.parts[0] == 'codex' and codex_home:
+                dest = codex_home / Path(*relative.parts[2:])
+            else:
+                dest = home_path(home, relative)
+            result[dest] = content
+        # Preserve the existing handling of native Ghostty overrides and Codex config.
+        extras = render(root, theme, [app for app in targets if app in ('ghostty', 'codex')],
+                        home, codex_home, terminal_themes)
+        for path, content in extras.items():
+            if not path.is_relative_to(root) and path not in result:
+                result[path] = content
+        return result
+
+
+def detach_local_links(paths, root, home):
+    """Materialize Stow links before local writes; never write through to templates."""
+    detached = []
+    try:
+        for path in paths:
+            if path.is_relative_to(root):
+                continue
+            if not path.is_relative_to(home):
+                raise ValueError(f'Local theme target outside home: {path}')
+            for candidate in reversed((path, *path.parents)):
+                if candidate == home or not candidate.is_relative_to(home) or not candidate.is_symlink():
+                    continue
+                target = candidate.resolve()
+                if not target.is_relative_to(root.resolve()):
+                    raise ValueError(f'{candidate}: symlink points outside this checkout')
+                link = os.readlink(candidate)
+                with tempfile.TemporaryDirectory(dir=candidate.parent) as directory:
+                    copy = Path(directory) / 'copy'
+                    if target.is_dir():
+                        shutil.copytree(target, copy, symlinks=True)
+                    else:
+                        shutil.copy2(target, copy)
+                    candidate.unlink()
+                    try:
+                        copy.rename(candidate)
+                    except OSError:
+                        candidate.symlink_to(link)
+                        raise
+                detached.append((candidate, link))
+        return detached
+    except Exception:
+        restore_local_links(detached)
+        raise
+
+
+def restore_local_links(detached):
+    for path, link in reversed(detached):
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+        path.symlink_to(link)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('theme', nargs='?', help='palette ID or light/dark family (rose-pine, catppuccin, solarized); omit to list')
     parser.add_argument('--terminal-preset', metavar='NAME', help='select a terminal light/dark pair; omit to list available pairs')
     parser.add_argument('--dry-run', action='store_true', help='preview file changes')
     parser.add_argument('--check', action='store_true', help='check the selected theme for drift')
-    parser.add_argument('--source-only', action='store_true', help='only handle checkout files')
+    parser.add_argument('--source-only', action='store_true', help='explicitly regenerate tracked templates and shared selection (default: machine-local output)')
     parser.add_argument('--no-reload', action='store_true', help='write files without applying to running apps')
     parser.add_argument('--slack', action='store_true', help='print Slack import colors only; do not apply a desktop theme')
     parser.add_argument('--create', metavar='ID', help='create a custom palette without applying it')
@@ -774,6 +883,10 @@ def main():
     try:
         catalog_path = ROOT / CATALOG
         catalog = json.loads(catalog_path.read_text())
+        state_path = ROOT / 'themes/.local/selection.json'
+        if not args.source_only and state_path.exists():
+            state = json.loads(state_path.read_text())
+            catalog.update({key: state[key] for key in ('selected', 'terminal_themes') if key in state})
         if args.terminal_preset:
             if args.theme or args.create or args.slack or args.check:
                 raise ValueError('--terminal-preset cannot be combined with a theme, --create, --slack or --check')
@@ -826,9 +939,10 @@ def main():
         codex_home = Path(os.environ['CODEX_HOME']).expanduser() if os.environ.get('CODEX_HOME') else None
         targets = catalog['targets']
         if args.terminal_preset:
-            targets = [app for app in targets if app in ('ghostty', 'herdr', 'herdr-app', 'codex', 'dinky', 'hammerspoon', 'chrome', 'groovenet')]
-        rendered = render(ROOT, theme, targets, None if args.source_only else Path.home(), codex_home,
-                          catalog.get('terminal_themes'))
+            targets = [app for app in targets if app in ('ghostty', 'herdr', 'herdr-app', 'codex', 'dinky', 'hammerspoon', 'chrome', 'github', 'gmail', 'groovenet')]
+        rendered = (render(ROOT, theme, targets, terminal_themes=catalog.get('terminal_themes'))
+                    if args.source_only else local_render(ROOT, theme, targets, Path.home(), codex_home,
+                                                         catalog.get('terminal_themes')))
         changed = {p: value for p, value in rendered.items() if not p.exists() or p.read_bytes() != as_bytes(value)}
         for path in changed:
             label = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
@@ -837,7 +951,14 @@ def main():
             return int(bool(changed))
         if not args.dry_run:
             catalog['selected'] = key
-            write_files({**changed, catalog_path: dump(catalog)})
+            detached = [] if args.source_only else detach_local_links(rendered, ROOT, Path.home())
+            try:
+                selection = catalog_path if args.source_only else state_path
+                saved = catalog if args.source_only else {key: catalog[key] for key in ('selected', 'terminal_themes') if key in catalog}
+                write_files({**changed, selection: dump(saved)})
+            except Exception:
+                restore_local_links(detached)
+                raise
             if not args.source_only and not args.no_reload:
                 reload_apps(targets, catalog.get('terminal_themes'))
         print(f'{"Preview" if args.dry_run else "Selected"}: {theme["name"]}')
@@ -848,7 +969,7 @@ def main():
             print('Ghostty and Herdr desktop reload unless --no-reload or --source-only is used.')
             print('Dinky focus borders reload on save; reload Hammerspoon for shortcut overlay colors.')
             if 'chrome' in targets:
-                print(f'Chrome: reapply {ROOT / "browser/themes/chrome-light"} or {ROOT / "browser/themes/chrome-dark"} via Load unpacked at chrome://extensions; custom themes do not switch automatically.')
+                print('Chrome: load the chrome-sidebar export for a dark sidebar and toolbar; native themes require manual reapplication.')
             print('Herdr TUI: reload config if running outside a Herdr-managed shell.')
             print('Codex: use /theme → ansi in existing sessions; stale prompt backgrounds are a separate Codex issue.')
             return 0
@@ -864,10 +985,10 @@ def main():
         if 'matcha' in catalog['targets']:
             print('Matcha: select Dotfiles Desktop in Settings → Theme once; restart Matcha after subsequent palette changes.')
         if 'chrome' in catalog['targets']:
-            print(f'Chrome theme exported to {ROOT / "browser/themes/chrome"}. Load/reapply this folder at chrome://extensions (Developer mode → Load unpacked).')
+            print('Chrome exports: ' + str(ROOT / ('browser/themes' if args.source_only else 'browser/extensions/.local/appearance/themes')) + ' (chrome-sidebar: dark sidebar and toolbar). Reapply via Load unpacked.')
         for site, label in (('github', 'GitHub'), ('gmail', 'Gmail'), ('groovenet', 'Groovenet')):
             if site in catalog['targets']:
-                print(f'{label} Stylus style exported to {ROOT / ("browser/" + site + "-theme.user.css")}. Import in Stylus; use installer Live reload for subsequent palette changes, or reimport the file.')
+                print(f'{label}: the Vimium C native bridge follows palette edits and OS appearance. Rebuild Vimium C once to enable; disable duplicate Stylus color styles.')
         print('Slack import (paste manually; channel background stays Slack dark):')
         print(','.join(theme['colors'][k].upper() for k in ('background', 'accent', 'green', 'red')))
         return 0

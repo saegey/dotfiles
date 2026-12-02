@@ -4,11 +4,13 @@ import io
 import json
 from pathlib import Path
 import select
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'vimium-c-native-host'
@@ -28,6 +30,86 @@ class SyncTests(unittest.TestCase):
                          'keyMappings': ['unmapAll', 'map <m-p> Vomnibar.activateTabSelection']}
         self.state.config.write_text(json.dumps(self.original))
         self.state.css.write_text('/* #omni */\nbody { color: red; }\n')
+
+    def enable_palette_fixture(self):
+        root = SCRIPT.parents[1]
+        shutil.copytree(root / 'themes/palettes', self.root / 'themes/palettes')
+        shutil.copyfile(root / 'themes/catalog.json', self.root / 'themes/catalog.json')
+        renderer = self.root / 'zsh/.local/bin/desktop-theme'
+        renderer.parent.mkdir(parents=True)
+        shutil.copyfile(root / 'zsh/.local/bin/desktop-theme', renderer)
+        self.state.css.write_text('/* #omni */\n' + host.PALETTE_SLOT + '\nbody { border-radius: 12px; }\n')
+
+    def test_live_palette_changes_revision_without_writing_css(self):
+        self.enable_palette_fixture()
+        before = self.state.css.read_text()
+        with patch.object(host, 'system_appearance', return_value='light'):
+            dawn = self.state.snapshot()
+            self.assertIn('--skin-bg: #faf4ed;', dawn['values']['userDefinedCss'])
+            local = self.root / 'themes/.local/selection.json'
+            local.parent.mkdir()
+            local.write_text(json.dumps({'terminal_themes': {'light': 'latte', 'dark': 'mocha'}}))
+            latte = self.state.snapshot()
+            self.assertIn('--skin-bg: #eff1f5;', latte['values']['userDefinedCss'])
+            self.assertNotEqual(dawn['revision'], latte['revision'])
+            with self.assertRaisesRegex(ValueError, 'changed meanwhile'):
+                self.state.export({'revision': dawn['revision'], 'changes': {'autoDarkMode': 1}})
+        self.assertEqual(self.state.css.read_text(), before)
+        with patch.object(host, 'system_appearance', return_value='dark'):
+            dark = self.state.snapshot()
+            self.assertIn('--skin-bg: #1e1e2e;', dark['values']['userDefinedCss'])
+            self.assertNotEqual(latte['revision'], dark['revision'])
+
+    def test_options_css_export_keeps_layout_but_does_not_commit_generated_colors(self):
+        self.enable_palette_fixture()
+        with patch.object(host, 'system_appearance', return_value='light'):
+            current = self.state.snapshot()
+            edited = current['values']['userDefinedCss'].replace('12px', '16px')
+            self.state.export({'revision': current['revision'], 'changes': {'userDefinedCss': edited}})
+        saved = self.state.css.read_text()
+        self.assertIn('16px', saved)
+        self.assertIn(host.PALETTE_SLOT, saved)
+        self.assertNotIn('--skin-bg', saved)
+        self.assertNotIn(host.PALETTE_BEGIN, saved)
+
+    def test_manual_vimium_mode_retains_both_palette_variants(self):
+        self.enable_palette_fixture()
+        css = host.vimium_css(self.root, self.state.css.read_text())
+        self.assertIn('body {\n  color-scheme: light;', css)
+        self.assertIn('body.has-dark {\n  color-scheme: dark;', css)
+
+    def test_real_website_delivery_with_chrome_host_interpreter(self):
+        # Match the interpreter in the installed launcher, not the test runner's Python.
+        interpreter = Path('/Library/Developer/CommandLineTools/usr/bin/python3')
+        if not interpreter.exists():
+            self.skipTest('Apple native-host Python is unavailable')
+        process = subprocess.Popen([str(interpreter), str(SCRIPT)], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+        def cleanup():
+            if process.poll() is None:
+                process.terminate()
+            process.communicate(timeout=5)
+        self.addCleanup(cleanup)
+        messages = []
+        for _ in range(2):
+            self.assertTrue(select.select([process.stdout], [], [], 5)[0], 'No host response')
+            message = host.receive(process.stdout)
+            self.assertIsNotNone(message, 'Native host crashed before delivering website colors')
+            messages.append(message)
+        self.assertEqual([message['type'] for message in messages], ['settings', 'themes'])
+        self.assertIn(host.PALETTE_BEGIN, messages[0]['values']['userDefinedCss'])
+        self.assertIn('--skin-bg:', messages[0]['values']['userDefinedCss'])
+        github = messages[1]['styles']['github']
+        self.assertIn('color-scheme:', github)
+        self.assertIn('--bgColor-default:', github)
+        self.assertNotIn('@-moz-document', github)
+
+    def test_explicit_os_mode_ignores_browser_theme_media_preference(self):
+        root = SCRIPT.parents[1]
+        for mode in ('light', 'dark'):
+            github = host.website_snapshot(root, mode)['styles']['github']
+            self.assertIn('color-scheme: ' + mode, github)
+            self.assertNotIn('@media', github)
 
     def test_export_only_changes_managed_fields_and_separate_css(self):
         snapshot = self.state.snapshot()

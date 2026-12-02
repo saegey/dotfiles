@@ -7,13 +7,19 @@ import json
 import os
 from pathlib import Path
 import select
+import runpy
+import re
 import shlex
 import struct
+import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST_NAME = 'com.dotfiles.vimium_c'
+PALETTE_SLOT = '/* desktop-theme palette */'
+PALETTE_BEGIN = '/* BEGIN desktop-theme palette */'
+PALETTE_END = '/* END desktop-theme palette */'
 KEYS = {'vimSync', 'autoDarkMode', 'grabBackFocus', 'keyMappings', 'vomnibarOptions'}
 
 
@@ -69,13 +75,19 @@ class State:
         values = {key: value for key, value in data.items() if key in KEYS}
         if isinstance(values.get('keyMappings'), list):
             values['keyMappings'] = '\n'.join(values['keyMappings'])
-        values['userDefinedCss'] = css
+        values['userDefinedCss'] = vimium_css(self.base.parents[1], css,
+                                               system_appearance() if data.get('autoDarkMode') == 2 else None)
         validate(values)
-        revision = hashlib.sha256((config + '\0' + css).encode()).hexdigest()
+        revision = hashlib.sha256((config + '\0' + values['userDefinedCss']).encode()).hexdigest()
         return {'type': 'settings', 'revision': revision, 'values': values}
 
     def export(self, message):
-        changes = validate(message.get('changes'))
+        changes = validate(message.get('changes')).copy()
+        if 'userDefinedCss' in changes:
+            changes['userDefinedCss'] = re.sub(re.escape(PALETTE_BEGIN) + r'.*?' + re.escape(PALETTE_END),
+                                               PALETTE_SLOT, changes['userDefinedCss'], flags=re.DOTALL)
+            if PALETTE_SLOT in self.css.read_text() and changes['userDefinedCss'].count(PALETTE_SLOT) != 1:
+                raise ValueError('Keep the desktop-theme palette marker; edit shared palettes for colors')
         with (self.local / 'vimium-c-sync.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             current = self.snapshot()
@@ -98,6 +110,59 @@ class State:
             return json.loads(self.marker.read_text())['build']
         except (OSError, ValueError, KeyError):
             return None
+
+
+def system_appearance():
+    # Custom Chrome themes can override the preference exposed to page media queries.
+    if sys.platform != 'darwin':
+        return None
+    result = subprocess.run(['/usr/bin/defaults', 'read', '-g', 'AppleInterfaceStyle'],
+                            capture_output=True, text=True, timeout=2)
+    return 'dark' if result.stdout.strip().lower() == 'dark' else 'light'
+
+
+def palette_context(root):
+    root = Path(root)
+    catalog = json.loads((root / 'themes/catalog.json').read_text())
+    state = root / 'themes/.local/selection.json'
+    if state.exists():
+        catalog.update(json.loads(state.read_text()))
+    renderer = runpy.run_path(str(root / 'zsh/.local/bin/desktop-theme'))
+    colors = renderer['palette'](root, catalog['selected'])['colors']
+    pair = catalog.get('terminal_themes')
+    modes = {mode: renderer['palette'](root, key)['colors'] for mode, key in pair.items()} if pair else None
+    return renderer, catalog, colors, modes
+
+
+def vimium_css(root, css, mode=None):
+    if PALETTE_SLOT not in css:
+        return css
+    _renderer, _catalog, colors, modes = palette_context(root)
+    roles = {'bg': 'background', 'fg': 'foreground', 'muted': 'muted',
+             'selected': 'selection', 'accent': 'accent', 'border': 'border'}
+    def rule(selector, colors):
+        scheme = _renderer['appearance'](colors)
+        return (selector + ' {\n  color-scheme: ' + scheme + ';\n'
+                + ''.join('  --skin-' + name + ': ' + colors[role] + ';\n' for name, role in roles.items())
+                + '}\n')
+    if modes and mode in modes:
+        block = rule('body, body.has-dark', modes[mode])
+    else:
+        block = rule('body', modes['light'] if modes else colors)
+        block += rule('body.has-dark', modes['dark'] if modes else colors)
+    return css.replace(PALETTE_SLOT, PALETTE_BEGIN + '\n' + block + PALETTE_END)
+
+
+def website_snapshot(root, mode=None):
+    renderer, catalog, colors, modes = palette_context(root)
+    styles = {}
+    for site in ('github', 'gmail', 'groovenet'):
+        if site in catalog['targets']:
+            selected = modes[mode] if modes and mode in modes and site != 'groovenet' else colors
+            site_modes = None if modes and mode in modes and site != 'groovenet' else modes
+            usercss = renderer['website_style'](site, selected, site_modes)
+            styles[site] = usercss.split('@-moz-document', 1)[1].split('{', 1)[1].rsplit('}', 1)[0]
+    return {'type': 'themes', 'styles': styles}
 
 
 def receive(stream):
@@ -133,6 +198,7 @@ def send(value):
 
 def serve(root):
     state, revision, error, build = State(root), None, None, None
+    theme_revision, theme_error = None, None
     # Unbuffered input prevents select() from missing a message read ahead by Python.
     with os.fdopen(os.dup(sys.stdin.fileno()), 'rb', buffering=0) as incoming:
         while True:
@@ -144,7 +210,7 @@ def serve(root):
                     if message.get('type') != 'export':
                         raise ValueError('Unsupported native message')
                     state.export(message)
-                except (OSError, ValueError, TypeError) as exc:
+                except (OSError, ValueError, TypeError, KeyError, ImportError, subprocess.SubprocessError) as exc:
                     send({'type': 'error', 'message': str(exc)})
                     revision = None  # reapply the current files after rejected edits
             try:
@@ -155,10 +221,21 @@ def serve(root):
                     send(snapshot)
                     revision = snapshot['revision']
                 error = None
-            except (OSError, ValueError, TypeError) as exc:
+            except (OSError, ValueError, TypeError, KeyError, ImportError, subprocess.SubprocessError) as exc:
                 if str(exc) != error:
                     error = str(exc)
                     send({'type': 'error', 'message': error})
+            try:
+                themes = website_snapshot(root, system_appearance()) if (Path(root) / 'zsh/.local/bin/desktop-theme').exists() else None
+                current_theme = hashlib.sha256(json.dumps(themes, sort_keys=True).encode()).hexdigest()
+                if themes is not None and current_theme != theme_revision:
+                    send(themes)
+                    theme_revision = current_theme
+                theme_error = None
+            except (OSError, ValueError, KeyError, TypeError, ImportError, subprocess.SubprocessError) as exc:
+                if str(exc) != theme_error:
+                    theme_error = str(exc)
+                    send({'type': 'error', 'message': 'Website theme: ' + str(exc)})
             current = state.build()
             if build and current and current != build:
                 send({'type': 'reload'})

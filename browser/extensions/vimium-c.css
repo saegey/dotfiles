@@ -1,6 +1,7 @@
 /* Vimium C's supported Custom CSS format. Launcher layout inspired by:
    https://github.com/gdh1995/vimium-c/discussions/1440
-   Colors and font are editable; keep item heights aligned with settings. */
+   Colors come from desktop-theme; font and layout remain editable.
+   Keep item heights aligned with settings. */
 /* #ui */
 .Omnibar {
   top: 22vh !important;
@@ -12,25 +13,7 @@
   color-scheme: light dark;
   --skin-font: "Maple Mono NF", "Maple Mono", -apple-system, sans-serif;
 }
-body {
-  --skin-bg: #faf4ed;
-  --skin-fg: #575279;
-  --skin-muted: #797593;
-  --skin-selected: #f2e9e1;
-  --skin-accent: #286983;
-  --skin-border: #dfdad9;
-}
-/* Vimium C applies this class when its automatic or manual dark mode is on.
-   Use that state instead of the embedding website's inherited color scheme. */
-body.has-dark {
-  color-scheme: dark;
-  --skin-bg: #232136;
-  --skin-fg: #e0def4;
-  --skin-muted: #908caa;
-  --skin-selected: #393552;
-  --skin-accent: #9ccfd8;
-  --skin-border: #44415a;
-}
+/* desktop-theme palette */
 body {
   background: var(--skin-bg) !important;
   color: var(--skin-fg);
