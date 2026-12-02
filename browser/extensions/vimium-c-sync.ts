@@ -13,6 +13,7 @@ interface DotfilesMessage {
   revision?: string;
   values?: { [key: string]: unknown };
   message?: string;
+  styles?: { [key: string]: string };
 }
 const api = browser_ as unknown as {
   runtime: { connectNative(name: string): DotfilesPort; reload(): void; lastError?: unknown };
@@ -56,6 +57,13 @@ function connect(): void {
   try {
     const active = port = api.runtime.connectNative("com.dotfiles.vimium_c")
     active.onMessage.addListener((message): void => {
+      if (message.type === "themes" && message.styles) {
+        const receiver = (globalThis as unknown as {
+          dotfilesWebsiteThemes?: (styles: { [key: string]: string }) => void
+        }).dotfilesWebsiteThemes
+        if (receiver) { receiver(message.styles) }
+        return
+      }
       if (message.type === "reload") { api.runtime.reload(); return }
       if (message.type === "error") {
         console.warn("Dotfiles Vimium C sync:", message.message)

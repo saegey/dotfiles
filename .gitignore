@@ -32,3 +32,6 @@ browser/themes/chrome*/Cached Theme.pak
 
 # Local browser extension sources, build runtimes, and unpacked output.
 browser/extensions/.local/
+
+# Machine-local appearance selection; shared palettes remain tracked.
+themes/.local/

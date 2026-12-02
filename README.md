@@ -128,9 +128,12 @@ Rosé Pine is the initial selection. The pairs live in `terminal_presets` in
 terminal preset also updates Dinky's focus border and Hammerspoon's shortcut
 overlay using the pair's dark accent, keeping the shared palette for other apps
 unchanged. Dinky reloads on save; reload Hammerspoon for overlay changes.
-Chrome exports also follow the preset: reapply `browser/themes/chrome-light` or
-`browser/themes/chrome-dark` in Chrome. These are manual exports; Chrome does
-not automatically switch custom themes with macOS appearance.
+Chrome exports also follow the preset: reapply the generated `chrome-light`,
+`chrome-dark`, or `chrome-sidebar` folder under
+`browser/extensions/.local/appearance/themes/` in Chrome. The sidebar variant
+uses a dark frame, toolbar, and address field in both OS appearances. These are
+manual exports; Chrome does not automatically switch custom themes with macOS
+appearance.
 Family commands (`desktop-theme rose-pine`, `catppuccin`, or `solarized`) select
 the pair and apply its dark palette to the other enabled apps. Individual
 `desktop-theme PALETTE` commands preserve the active terminal pair. Remove
@@ -148,12 +151,19 @@ For an existing layout with an older manual selection, set both halves once:
 This does not change macOS appearance.
 
 Fonts, bindings, opacity, sizes, app assignments, and other settings are
-preserved. Source configs and existing local copies are updated; generated
-theme assets are installed for apps with existing local configs. Symlinks
-outside this checkout are refused. All targets are rendered and checked
+preserved. Ordinary switches update local configs and assets, preserving tracked
+templates.
+The selection is saved in Git-ignored `themes/.local/selection.json`; palette
+definitions and the shared defaults remain in `themes/catalog.json`. Stow links
+for affected configs are materialized as local copies on first application,
+including directory links such as Ghostty. Future template changes must be
+merged into these local copies; Stow no longer manages those detached paths.
+Symlinks outside this checkout are refused. All targets are rendered and checked
 before writing; a write failure rolls earlier files back. Use `--source-only`
-to work on checkout files alone. Changes are ordinary Git diffs; commit the
-palette selection and generated files together.
+explicitly to regenerate tracked templates and update the shared default selection
+for other machines. Local switches and OS appearance
+changes create no tracked theme diffs. Existing uncommitted exports are preserved;
+review those separately rather than resetting unrelated work.
 
 After switching, the command runs `sketchybar --reload`, explicitly applies
 the theme to the running Herdr app, and asks running standalone Ghostty
