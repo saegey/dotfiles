@@ -44,8 +44,8 @@ display-changed = ['exec-and-forget sketchybar --trigger dinky_workspace_change 
 [borders]
 enabled = true
 width = 3
-active-color = '#cba6f7'
-inactive-color = '#45475a'
+active-color = '#ea9a97'
+inactive-color = '#56526e'
 
 [[rules]]
 app-id = 'com.mitchellh.ghostty'
