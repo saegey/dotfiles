@@ -1,5 +1,5 @@
 {
-  "selected": "mocha",
+  "selected": "rose-pine-moon",
   "targets": [
     "ghostty",
     "herdr",
@@ -14,13 +14,12 @@
     "chrome",
     "codex",
     "github",
-    "gmail",
     "matcha",
     "groovenet"
   ],
   "terminal_themes": {
-    "light": "latte",
-    "dark": "mocha"
+    "light": "rose-pine-dawn",
+    "dark": "rose-pine-moon"
   },
   "terminal_presets": {
     "rose-pine": {
