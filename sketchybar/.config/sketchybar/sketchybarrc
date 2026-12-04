@@ -98,7 +98,7 @@ sketchybar --add item slack right \
   icon.font="0xProto Nerd Font Mono:Regular:15.0" icon.padding_left=8 \
   icon.padding_right=8 padding_right=8 label.color="$MAUVE" label.max_chars=8 \
   label.padding_left=0 label.padding_right=0 label.align=center \
-  script="$plugin_dir/slack.sh" click_script="open -a Slack" \
+  script="$plugin_dir/slack.sh" click_script="/bin/bash '$plugin_dir/slack.sh' --focus" \
   --subscribe slack front_app_switched system_woke
 
 sketchybar --add item volume right \

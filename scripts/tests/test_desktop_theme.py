@@ -54,7 +54,7 @@ class DesktopThemeTests(unittest.TestCase):
     def test_website_pair_follows_os_instead_of_account_setting(self):
         colors = {mode: THEME['palette'](ROOT, key)['colors'] for mode, key in
                   {'light': 'rose-pine-dawn', 'dark': 'rose-pine-moon'}.items()}
-        for site in ('github', 'gmail'):
+        for site in ('github', 'linear', 'slack', 'gmail'):
             css = THEME['website_style'](site, colors['dark'], colors)
             for mode in ('light', 'dark'):
                 self.assertIn(f'@media (prefers-color-scheme: {mode})', css)
@@ -288,6 +288,52 @@ class DesktopThemeTests(unittest.TestCase):
             self.assertIn('color-scheme: ' + mode + ' !important;', body)
             self.assertIn('--gn-ground: ' + colors['background'] + ' !important;', body)
             self.assertIn('--gn-ink: ' + colors['foreground'] + ' !important;', body)
+
+    def test_linear_palette_preserves_status_colors_and_readable_primary_buttons(self):
+        for key in PRESETS:
+            colors = THEME['palette'](ROOT, key)['colors']
+            style = THEME['assets']('linear', colors)['browser/linear-theme.user.css']
+            self.assertIn('@-moz-document domain("linear.app")', style)
+            self.assertIn('[class*="theme-provider-"]', style)
+            variables = dict(re.findall(r'--([\w-]+): (#[0-9a-f]{6}) !important;', style))
+            self.assertEqual(variables['sx-1ubxoo9'], colors['background'])
+            self.assertEqual(variables['sx-3zwjav'], colors['foreground'])
+            self.assertEqual(variables['sx-n8xqcl'], colors['accent'])
+            def contrast(text):
+                low, high = sorted((THEME['luminance'](text), THEME['luminance'](colors['accent'])))
+                return (high + .05) / (low + .05)
+            self.assertEqual(contrast(variables['sx-ickszr']),
+                             max(contrast(colors['background']), contrast(colors['foreground'])))
+            # Linear owns semantic status/tag colors and the transparent control surface.
+            for name in ('sx-wsz0k3', 'sx-i20l48', 'sx-1h56kua', 'sx-1fphd1n'):
+                self.assertNotIn(name, variables)
+            for unwanted in ('font-family', 'filter:', '@import', 'url(', '* {'):
+                self.assertNotIn(unwanted, style)
+
+    def test_slack_colors_use_valid_kit_and_legacy_formats_for_every_palette(self):
+        for key in PRESETS:
+            colors = THEME['palette'](ROOT, key)['colors']
+            style = THEME['assets']('slack', colors)['browser/slack-theme.user.css']
+            self.assertIn('@-moz-document domain("app.slack.com")', style)
+            variables = dict(re.findall(r'--([\w-]+): ([^;]+) !important;', style))
+            self.assertEqual(variables['dt_color-base-pry'], colors['background'])
+            self.assertEqual(variables['dt_color-theme-base-sec'], colors['panel'])
+            self.assertEqual(variables['dt_color-content-pry'], colors['foreground'])
+            self.assertEqual(variables['dt_color-content-hgl-1'], colors['accent'])
+            self.assertEqual(variables['sk-primary-background'], colors['background'])
+            rgb = tuple(map(int, variables['sk_primary_background'].split(',')))
+            self.assertEqual(rgb, tuple(int(colors['background'][i:i+2], 16) for i in (1, 3, 5)))
+            def contrast(text):
+                low, high = sorted((THEME['luminance'](text), THEME['luminance'](colors['accent'])))
+                return (high + .05) / (low + .05)
+            self.assertEqual(contrast(variables['dt_color-content-inv-hgl-1']),
+                             max(contrast(colors['foreground']), contrast(colors['background'])))
+            # Success, warning, error, and presence colors remain Slack-owned.
+            for name in ('dt_color-content-hgl-2', 'dt_color-content-hgl-3', 'dt_color-content-imp'):
+                self.assertNotIn(name, variables)
+            for unwanted in ('font-family', 'display: none', 'filter:', '@import', 'url(', '* {',
+                             'domain("slack.com")'):
+                self.assertNotIn(unwanted, style)
 
     def test_gmail_export_is_mail_only_and_preserves_received_message_formatting(self):
         for key in PRESETS:

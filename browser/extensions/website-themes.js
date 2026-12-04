@@ -1,7 +1,7 @@
 // Loaded by the Vimium C worker. A native message contains CSS, never executable code.
 let styles = {}, queue = Promise.resolve();
 const applied = new Map();
-const domains = {github: 'github.com', gmail: 'mail.google.com', groovenet: 'groovenet.home.arpa'};
+const domains = {github: 'github.com', linear: 'linear.app', slack: 'app.slack.com', gmail: 'mail.google.com', groovenet: 'groovenet.home.arpa'};
 async function update(tabId, url, navigated = false) {
   const site = Object.keys(domains).find(key => {
     try { return new URL(url).hostname === domains[key]; } catch { return false; }

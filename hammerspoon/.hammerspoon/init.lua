@@ -47,15 +47,17 @@ local appShortcuts = {
   {key = 't', name = 'Ghostty', bundleID = 'com.mitchellh.ghostty'},
   {key = 'b', name = 'Chrome', bundleID = 'com.google.Chrome'},
   {key = 'l', name = 'Linear', bundleID = 'com.linear'},
-  {key = 's', name = 'Slack', bundleID = 'com.tinyspeck.slackmacgap'},
+  {key = 's', name = 'Slack', script = os.getenv('HOME') .. '/.config/sketchybar/plugins/slack.sh'},
   {key = 'p', name = '1Password', bundleID = 'com.1password.1password'},
   {key = 'k', name = 'Secretive', bundleID = 'com.maxgoedjen.Secretive.Host'},
 }
 
 for _, app in ipairs(appShortcuts) do
-  local bundleID, name = app.bundleID, app.name
+  local bundleID, name, script = app.bundleID, app.name, app.script
   hs.hotkey.bind(hyper, app.key, function()
-    if not hs.application.launchOrFocusByBundleID(bundleID) then
+    if script then
+      hs.task.new('/bin/bash', nil, {script, '--focus'}):start()
+    elseif not hs.application.launchOrFocusByBundleID(bundleID) then
       hs.alert.show('Could not open ' .. name)
     end
   end)
