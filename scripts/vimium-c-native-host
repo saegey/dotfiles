@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST_NAME = 'com.dotfiles.vimium_c'
@@ -156,7 +157,7 @@ def vimium_css(root, css, mode=None):
 def website_snapshot(root, mode=None):
     renderer, catalog, colors, modes = palette_context(root)
     styles = {}
-    for site in ('github', 'gmail', 'groovenet'):
+    for site in ('github', 'linear', 'slack', 'gmail', 'groovenet'):
         if site in catalog['targets']:
             selected = modes[mode] if modes and mode in modes and site != 'groovenet' else colors
             site_modes = None if modes and mode in modes and site != 'groovenet' else modes
@@ -196,9 +197,21 @@ def send(value):
     sys.stdout.buffer.flush()
 
 
+def save_slack_status(state, status):
+    if (not isinstance(status, dict) or set(status) != {'tabs', 'badge'}
+            or type(status['tabs']) is not int or not 0 <= status['tabs'] <= 10000
+            or not isinstance(status['badge'], str)
+            or not re.fullmatch(r'(?:|•|[1-9][0-9]{0,8})', status['badge'])
+            or (status['tabs'] == 0 and status['badge'])):
+        raise ValueError('Invalid Slack status')
+    atomic_write(state.local / 'slack-status.json',
+                 json.dumps({**status, 'updated_at': time.time()}) + '\n')
+
+
 def serve(root):
     state, revision, error, build = State(root), None, None, None
     theme_revision, theme_error = None, None
+    slack_poll = 0
     # Unbuffered input prevents select() from missing a message read ahead by Python.
     with os.fdopen(os.dup(sys.stdin.fileno()), 'rb', buffering=0) as incoming:
         while True:
@@ -207,9 +220,12 @@ def serve(root):
                 if message is None:
                     return
                 try:
-                    if message.get('type') != 'export':
+                    if message.get('type') == 'slack-status':
+                        save_slack_status(state, message.get('status'))
+                    elif message.get('type') == 'export':
+                        state.export(message)
+                    else:
                         raise ValueError('Unsupported native message')
-                    state.export(message)
                 except (OSError, ValueError, TypeError, KeyError, ImportError, subprocess.SubprocessError) as exc:
                     send({'type': 'error', 'message': str(exc)})
                     revision = None  # reapply the current files after rejected edits
@@ -241,6 +257,9 @@ def serve(root):
                 send({'type': 'reload'})
                 return
             build = current or build
+            if time.monotonic() - slack_poll >= 5:
+                send({'type': 'slack-status-request'})
+                slack_poll = time.monotonic()
 
 
 def install(root, preview=False):

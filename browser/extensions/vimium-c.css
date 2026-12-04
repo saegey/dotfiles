@@ -4,7 +4,9 @@
    Keep item heights aligned with settings. */
 /* #ui */
 .Omnibar {
-  top: 22vh !important;
+  top: min(8vh, 64px) !important;
+  width: min(744px, calc(100vw - 48px)) !important;
+  left: max(24px, calc(50vw - 372px)) !important;
   border-radius: 16px;
 }
 
@@ -35,15 +37,67 @@ body::after { border-color: var(--skin-border); border-radius: 12px; }
   box-shadow: none;
 }
 #toolbar { display: none; }
-#list { background: var(--skin-bg) !important; }
-.item { border: none; border-radius: 8px; }
+#list {
+  background: var(--skin-bg) !important;
+  padding: 8px;
+}
+.item {
+  position: relative;
+  height: 48px;
+  padding: 6px 40px 6px 10px;
+  border: none;
+  border-radius: 6px;
+}
 .item.s, .item:hover { background: var(--skin-selected) !important; }
 .top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
   font-family: var(--skin-font);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--skin-fg) !important;
 }
-.bottom a { color: var(--skin-muted) !important; font-size: 12px; }
+.icon {
+  flex: 0 0 16px;
+  margin: 0;
+  padding-right: 0;
+  background-position: 0 0;
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bottom {
+  height: 16px;
+  margin-left: 22px;
+  overflow: hidden;
+}
+.bottom a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--skin-muted) !important;
+  font-size: 11px;
+  line-height: 16px;
+}
+.label, .time { flex: none; font-size: 11px; }
+.alt .alt-index::after {
+  left: auto;
+  right: 10px;
+  top: 14px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--skin-border);
+  border-radius: 5px;
+  background: var(--skin-surface, var(--skin-bg));
+  color: var(--skin-muted);
+  font: 11px/20px var(--skin-font);
+}
 match { color: var(--skin-accent) !important; }
 .title > match { text-decoration: none; }
 .label, .time { color: var(--skin-muted); }

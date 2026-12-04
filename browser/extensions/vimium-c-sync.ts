@@ -57,6 +57,17 @@ function connect(): void {
   try {
     const active = port = api.runtime.connectNative("com.dotfiles.vimium_c")
     active.onMessage.addListener((message): void => {
+      if (message.type === "slack-status-request") {
+        const receiver = (globalThis as unknown as {
+          dotfilesSlackStatus?: () => Promise<unknown>
+        }).dotfilesSlackStatus
+        if (receiver) {
+          void receiver().then(status => {
+            if (port === active) { active.postMessage({type: "slack-status", status}) }
+          }).catch(error => console.warn("Dotfiles Slack status:", error))
+        }
+        return
+      }
       if (message.type === "themes" && message.styles) {
         const receiver = (globalThis as unknown as {
           dotfilesWebsiteThemes?: (styles: { [key: string]: string }) => void

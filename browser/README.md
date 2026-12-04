@@ -34,8 +34,16 @@ each Mac after cloning/syncing dotfiles. It uses the system Python 3 interpreter
 
 The profile disables default Vim key mappings (`unmapAll`), adds the tab picker
 and its Chrome shortcut, and disables settings sync for this local trial.
-The palette sits centered horizontally at 22% of the page height, caps its width
-at 760px, and shows up to eight matches with titles and URLs, without previews.
+The palette sits centered horizontally near the top of the page, caps its width
+at 744px including its frame margins (720px of visible content), and shows up
+to 25 matches with titles and URLs, limited by the available window height,
+without previews. Scroll the mouse wheel/trackpad or press Page Up/Down to page
+through additional tabs (Shift-Up/Down also works). Typing filters all open tabs.
+The outer width and
+centering are set in the `#ui` CSS section; `vomnibarOptions.sizes` alone does
+not constrain the outer frame on modern Chrome.
+Long titles and URLs truncate with an ellipsis. Results have an 8px inset and
+shortcut numbers sit at the right edge of each row.
 Chrome restricts extension overlays on internal pages and the Chrome Web Store;
 start testing on a normal website.
 
@@ -168,14 +176,14 @@ build directory can then be deleted.
 
 ## Live website colors
 
-The Vimium C native bridge now delivers GitHub, Gmail, and Groovenet theme CSS
+The Vimium C native bridge delivers GitHub, Linear, Slack, and Groovenet theme CSS
 alongside its settings. Rebuild once with `./scripts/setup-vimium-c`; if Chrome
 asks, accept the added scripting/site permissions. The build reloads an already
 connected extension. No separate extension or open Stylus installer is needed.
 Disable the old **Dotfiles Desktop** color styles in Stylus to avoid competing
 rules. The separate monospace style can remain enabled.
 
-On macOS the native host reads system appearance for GitHub and Gmail,
+On macOS the native host reads system appearance for GitHub, Linear, Slack, and Gmail,
 independently of their saved account theme and Chrome’s custom theme. On other
 platforms the generated CSS uses `prefers-color-scheme`. Groovenet follows its app `.dark` class. The configured light/dark
 pair comes from the machine-local selection (or the catalog default). Edits to
@@ -184,10 +192,39 @@ applied to open tabs; navigation reapplies them. Invalid input keeps the last
 applied theme. The bridge generates CSS directly from palettes, so no exports
 need committing. Native browser chrome is outside this bridge.
 
-Only github.com, mail.google.com, and groovenet.home.arpa receive styles. CSS is
+Only github.com, linear.app, app.slack.com, mail.google.com, and groovenet.home.arpa are supported. CSS is
 inserted at user origin through Chrome's scripting API. Removing a site from the
 catalog targets removes the injected CSS on the next update. Gmail message
 bodies retain a light surface, preserving sender-defined formatting.
+
+Linear uses the same palette as GitHub, including the configured light/dark
+pair. Its override covers backgrounds, text, controls, borders and focus colors;
+issue statuses and label colors retain Linear's own colors. It applies to the
+web app at linear.app, not the native desktop app. Linear's generated StyleX
+color variable names are mapped in `linear_style` in `desktop-theme`; if an app
+update renames them, refresh that mapping from the public app's theme module.
+Rebuild with `./scripts/setup-vimium-c` after adding Linear so the extension has
+the new domain mapping and host permission. Gmail is supported but disabled in
+the default catalog targets.
+
+Slack's web client at app.slack.com follows the same light/dark pair as GitHub
+and Linear. Its Slack Kit tokens and legacy RGB variables receive palette
+colors for surfaces, text, borders, links and focus states. Success, warning,
+error and presence colors stay with Slack. Fonts and layout are unchanged.
+This does not theme the native Slack app or slack.com marketing pages. Rebuild
+with `./scripts/setup-vimium-c` once to enable the Slack domain and permission;
+accept site access if Chrome prompts. Disable duplicate Stylus color themes.
+
+The same bridge updates the existing SketchyBar Slack item every five seconds.
+It reads Slack's unread sidebar markers and favicon, displaying a dot for
+unread activity or a count when Slack exposes one in the tab title. Duplicate
+tabs for the same workspace count once. Only a badge, tab count and heartbeat
+are saved in the ignored `browser/extensions/.local/slack-status.json`; message
+text, workspace names and URLs are not saved. The item hides when Slack tabs
+close or the bridge stops reporting for 20 seconds. Keep each workspace open
+to track its activity. Clicking the item or pressing Hyper-S (hold Caps Lock
+and press S) focuses an existing Slack tab in Chrome, or opens one if needed.
+Rebuild Vimium C and reload SketchyBar/Hammerspoon after this bridge update.
 
 ## Chrome frame and sidebar
 

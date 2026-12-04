@@ -10,6 +10,7 @@ const output = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKi
 const cache = {vimSync: false, autoDarkMode: 2, grabBackFocus: false, keyMappings: '', userDefinedCss: ''};
 let onMessage, onDisconnect, onChanged, onAlarm, reloaded = false, connections = 0;
 const sent = [];
+let slackStatus;
 const port = {postMessage: value => sent.push(value),
   onMessage: {addListener: fn => onMessage = fn}, onDisconnect: {addListener: fn => onDisconnect = fn}};
 const settings = {ready_: Promise.resolve(), set_(key, value) {cache[key] = value;}};
@@ -17,11 +18,18 @@ const api = {runtime: {connectNative() {connections++; return port;}, reload() {
   storage: {onChanged: {addListener: fn => onChanged = fn}},
   alarms: {create() {}, onAlarm: {addListener: fn => onAlarm = fn}}};
 vm.runInNewContext(output, {exports: {}, console: {warn() {}}, setTimeout, clearTimeout,
+  dotfilesSlackStatus: async () => slackStatus,
   require(name) {return name === './settings' ? settings : name === './store' ? {settingsCache_: cache} : {browser_: api};}});
 const delay = () => new Promise(resolve => setTimeout(resolve, 350));
 (async () => {
   await delay();
   assert.equal(connections, 1);
+  slackStatus = {tabs: 1, badge: '•'};
+  onMessage({type: 'slack-status-request'});
+  await delay();
+  assert.equal(sent[0].type, 'slack-status');
+  assert.equal(sent[0].status.badge, '•');
+  sent.length = 0;
   const values = {vimSync: false, autoDarkMode: 2, keyMappings: 'unmapAll', userDefinedCss: 'dark theme'};
   onMessage({type: 'settings', revision: 'one', values});
   assert.equal(cache.userDefinedCss, 'dark theme');

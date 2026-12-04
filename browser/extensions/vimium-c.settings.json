@@ -10,9 +10,9 @@
     "shortcut userCustomized1 command=Vomnibar.activateTabSelection"
   ],
   "vomnibarOptions": {
-    "maxMatches": 8,
+    "maxMatches": 25,
     "queryInterval": 100,
-    "sizes": "77,3,44,0.8,760",
+    "sizes": "77,19,48,0.95,744",
     "styles": "mono-url"
   }
 }

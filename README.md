@@ -1317,7 +1317,13 @@ need refreshing when upstream sidebar behavior changes.
 
 Terminals and UI use Maple Mono NF at 13px with Option acting as Alt.
 Cmd-[ toggles the sidebar; Ctrl-Option-1..9 selects spaces;
-Ctrl-Option-J/K visits agents; Cmd-K (or Ctrl-Option-Shift-K) opens the picker;
+Ctrl-Option-J/K visits agents; Cmd-K (or Ctrl-Option-Shift-K) opens the personal
+Spaces & agents switcher. It searches session titles, spaces, repos and branches,
+puts agents needing attention first, and remembers recent destinations. Tab
+cycles All/Agents/Spaces, arrows navigate, Enter focuses and Escape cancels.
+The list scrolls without a result cap and follows the active desktop theme.
+Install/update with `python3 scripts/setup-herdr-app-switcher --apply` (backups
+and a native mod check happen before it replaces the stock Cmd-K binding).
 Cmd-N opens sisimomo's Project Picker to focus or create a space for a Git repo
 (Settings in the picker controls its scan folder and depth);
 Cmd-Shift-J opens Attn next: tap to jump to an agent needing attention, or hold

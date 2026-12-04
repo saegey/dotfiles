@@ -75,14 +75,15 @@ fs.writeFileSync(`${root}/browser/extensions/.local/vimium-c-settings.json`, JSO
 const manifest = JSON.parse(fs.readFileSync('dist/manifest.json', 'utf8'));
 if (manifest.manifest_version !== 3) throw new Error('Expected Manifest V3');
 manifest.permissions = [...new Set([...manifest.permissions, 'nativeMessaging', 'alarms', 'scripting'])];
-manifest.host_permissions = [...new Set([...(manifest.host_permissions || []), 'https://github.com/*', 'https://mail.google.com/*', '*://groovenet.home.arpa/*'])];
+manifest.host_permissions = [...new Set([...(manifest.host_permissions || []), 'https://github.com/*', 'https://linear.app/*', 'https://app.slack.com/*', 'https://mail.google.com/*', '*://groovenet.home.arpa/*'])];
 manifest.commands.userCustomized1.suggested_key = {mac: 'Command+P'};
 fs.writeFileSync('dist/manifest.json', JSON.stringify(manifest, null, 2) + '\n');
 // Upstream's MV3 worker explicitly imports its AMD modules; add ours last so
 // the normal settings hooks and sync restoration are ready before connecting.
 const workerPath = 'dist/background/worker.js';
 fs.copyFileSync(`${root}/browser/extensions/website-themes.js`, 'dist/background/dotfiles_theme.js');
-const bridgeImport = '\nimport "./dotfiles_theme.js";\nimport "./dotfiles_sync.js";\n';
+fs.copyFileSync(`${root}/browser/extensions/slack-status.js`, 'dist/background/dotfiles_slack.js');
+const bridgeImport = '\nimport "./dotfiles_theme.js";\nimport "./dotfiles_slack.js";\nimport "./dotfiles_sync.js";\n';
 fs.writeFileSync(workerPath, fs.readFileSync(workerPath, 'utf8').split(bridgeImport).join('') + bridgeImport);
 for (const asset of [manifest.background.service_worker, manifest.action.default_popup,
     'front/vomnibar.html', 'front/vomnibar.js', 'background/dotfiles_sync.js']) {

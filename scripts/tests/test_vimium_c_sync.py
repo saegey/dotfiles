@@ -107,9 +107,26 @@ class SyncTests(unittest.TestCase):
     def test_explicit_os_mode_ignores_browser_theme_media_preference(self):
         root = SCRIPT.parents[1]
         for mode in ('light', 'dark'):
-            github = host.website_snapshot(root, mode)['styles']['github']
-            self.assertIn('color-scheme: ' + mode, github)
-            self.assertNotIn('@media', github)
+            styles = host.website_snapshot(root, mode)['styles']
+            for site in ('github', 'linear', 'slack'):
+                self.assertIn('color-scheme: ' + mode, styles[site])
+                self.assertNotIn('@media', styles[site])
+                self.assertNotIn('@-moz-document', styles[site])
+            self.assertNotIn('gmail', styles)
+
+    def test_slack_status_contains_only_validated_badge_and_heartbeat(self):
+        status_file = self.state.local / 'slack-status.json'
+        for status in ({'tabs': 2, 'badge': '3'}, {'tabs': 1, 'badge': '•'}, {'tabs': 0, 'badge': ''}):
+            with patch.object(host.time, 'time', return_value=123):
+                host.save_slack_status(self.state, status)
+            self.assertEqual(json.loads(status_file.read_text()), {**status, 'updated_at': 123})
+        before = status_file.read_text()
+        for invalid in (None, {}, {'tabs': True, 'badge': ''}, {'tabs': 0, 'badge': '1'},
+                        {'tabs': 1, 'badge': 'message text'}, {'tabs': 1, 'badge': '0'},
+                        {'tabs': 1, 'badge': '2', 'url': 'https://app.slack.com/'}):
+            with self.assertRaises(ValueError):
+                host.save_slack_status(self.state, invalid)
+            self.assertEqual(status_file.read_text(), before)
 
     def test_export_only_changes_managed_fields_and_separate_css(self):
         snapshot = self.state.snapshot()
@@ -170,13 +187,19 @@ class SyncTests(unittest.TestCase):
             process.communicate(timeout=5)
         self.addCleanup(cleanup)
         def receive():
-            self.assertTrue(select.select([process.stdout], [], [], 5)[0], 'No host response')
-            return host.receive(process.stdout)
+            while True:
+                self.assertTrue(select.select([process.stdout], [], [], 5)[0], 'No host response')
+                message = host.receive(process.stdout)
+                if message['type'] != 'slack-status-request':
+                    return message
+                payload = json.dumps({'type': 'slack-status', 'status': {'tabs': 1, 'badge': '•'}}).encode()
+                process.stdin.write(struct.pack('=I', len(payload)) + payload)
         snapshot = receive()
         self.assertEqual(snapshot['type'], 'settings')
         self.state.css.write_text('/* #omni */ body { color: green; }')
         updated = receive()
         self.assertIn('green', updated['values']['userDefinedCss'])
+        self.assertEqual(json.loads((self.state.local / 'slack-status.json').read_text())['badge'], '•')
         payload = json.dumps({'type': 'export', 'revision': updated['revision'],
                               'changes': {'autoDarkMode': 1}}).encode()
         process.stdin.write(struct.pack('=I', len(payload)) + payload)

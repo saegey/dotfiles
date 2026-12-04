@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Spaces & agents",
+  "overlay": { "kind": "popup", "at": "top", "offset": 48, "width": 640, "height": 520 },
+  "palette": [{ "title": "Switch spaces and agents", "command": "mod.open", "args": { "name": "destination-switcher" }, "words": "navigate search session switcher" }]
+}
