@@ -62,6 +62,15 @@ class GitHookTests(unittest.TestCase):
         result = self.git('merge', '--ff-only', 'incoming')
         self.assertNotIn('./scripts/update-herdr', result.stderr)
 
+    def test_gui_mod_merge_reminds(self):
+        self.install()
+        self.git('checkout', '-b', 'incoming')
+        (self.root / 'herdr-app/mods').mkdir(parents=True)
+        self.change('herdr-app/mods/new-mod.js', 'export default {}\n')
+        self.git('checkout', 'main')
+        result = self.git('merge', '--ff-only', 'incoming')
+        self.assertIn('./scripts/update-herdr', result.stderr)
+
     def test_rebase_reminds_for_incoming_herdr_changes(self):
         self.install()
         self.git('checkout', '-b', 'local')

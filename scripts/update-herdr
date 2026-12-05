@@ -36,4 +36,8 @@ PY
   *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac
 "$root/bootstrap.sh" --apply --packages herdr
+app_home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
+if [[ -d "$app_home" ]]; then
+  python3 "$root/scripts/sync-herdr-app-mods"
+fi
 "$root/scripts/setup-herdr-plugins" --apply
