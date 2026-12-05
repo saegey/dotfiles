@@ -16,6 +16,7 @@ Personal configuration files managed with [GNU Stow](https://www.gnu.org/softwar
 | `hammerspoon/` | `~/.hammerspoon/` | AeroSpace helpers, shortcut popup, and rounded screen corners |
 | `karabiner/` | `~/.config/karabiner/karabiner.json` | Caps Lock as Hyper when held, Escape when tapped |
 | `smb-archive/` | macOS LaunchAgent and `~/.local/bin/townhaus-archive-mount` | Reconnect the Townhaus SMB archive when Beelink is reachable |
+| `ollama/` | macOS LaunchAgent | Ollama served on the LAN for Groovenet's local-model facts |
 | `ghzinga/` | `~/.config/ghzinga/config.toml` | Ghzinga UI with Catppuccin theme |
 | `gh-dash/` | `~/.config/gh-dash/config.yml` | gh-dash config |
 | `herdr/` | `~/.config/herdr/config.toml`, `~/.local/bin/herdr-repo-tasks` | Herdr config and repository task picker |
@@ -385,6 +386,7 @@ Select additional packages explicitly after reviewing their configs and existing
 ./bootstrap.sh --apply --packages git ssh # link only if conflict-free
 ./bootstrap.sh --apply --packages aerospace hammerspoon # macOS only
 ./bootstrap.sh --apply --packages smb-archive       # optional macOS SMB auto-mount
+./bootstrap.sh --apply --packages ollama            # optional Ollama on the LAN
 ./bootstrap.sh --apply --packages ttt                # TTT theme
 ./bootstrap.sh --apply --packages btop               # btop theme
 ./bootstrap.sh --apply --packages ghzinga            # Ghzinga theme
@@ -636,6 +638,26 @@ mise upgrade npm:@groovenet/cli npm:@groovenet/player
 For an explicit version pin, change the entry in `tools/.config/mise/config.toml`
 and commit it. Avoid also installing these tools with `npm install -g`.
 
+## Ollama on the LAN (macOS)
+
+The optional `ollama` Stow package runs `ollama serve` as its own LaunchAgent
+with `OLLAMA_HOST=0.0.0.0:11434`, so Groovenet on Beelink can reach it at this
+Mac's LAN address (`OLLAMA_URL` in Beelink's `.env.host`). It keeps Homebrew's
+flash-attention and q8_0 KV cache settings. Homebrew's own service rewrites its
+plist on every restart and upgrade, so it stays stopped; running both would
+fight over the port. Ollama has no authentication: anything on the LAN can use
+it while it listens on `0.0.0.0`.
+
+```sh
+INSTALL_OLLAMA=1 ./bootstrap.brew.sh
+brew services stop ollama
+./bootstrap.sh --apply --packages ollama
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.saegey.ollama.plist"
+curl -s http://localhost:11434/api/tags
+```
+
+To stop it, run `launchctl bootout "gui/$(id -u)/com.saegey.ollama"`.
+
 ## Townhaus archive mount (macOS)
 
 The optional `smb-archive` Stow package checks Beelink's LAN address
@@ -731,11 +753,16 @@ change. They never install anything or prompt for input during a pull. After the
 reminder, run `./scripts/update-herdr` to apply Stow links, register plugins, and
 reload Herdr in one step. This can install missing GitHub plugins and run their
 build hooks; already installed GitHub plugins still use `herdr plugin update`.
+When the Herdr GUI is configured, it also copies tracked GUI mods into its local
+mods directory, so synced keybindings can find newly added mods.
 Run `./scripts/update-herdr` once on a fresh machine too, since cloning does not
 run these hooks. If Stow reports conflicts for absolute symlinks to this checkout,
 run `./scripts/update-herdr --force` to convert those links to relative links.
 This preserves unrelated symlinks and existing files; those still require manual review.
 Python bytecode caches are excluded from Stow.
+When `desktop-theme` has saved a local selection and detached Herdr's config,
+updates preserve that local file and Stow the rest of the package. Merge future
+changes to `herdr/.config/herdr/config.toml` into the local copy manually.
 Hook setup refuses to replace an existing custom hooks path or
 bypass existing pull hooks. Disable reminders with
 `git config --local --unset core.hooksPath`.
