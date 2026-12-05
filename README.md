@@ -641,22 +641,29 @@ and commit it. Avoid also installing these tools with `npm install -g`.
 ## Ollama on the LAN (macOS)
 
 The optional `ollama` Stow package runs `ollama serve` as its own LaunchAgent
-with `OLLAMA_HOST=0.0.0.0:11434`, so Groovenet on Beelink can reach it at this
-Mac's LAN address (`OLLAMA_URL` in Beelink's `.env.host`). It keeps Homebrew's
+with `OLLAMA_HOST=192.168.2.169:11434`, so Groovenet on Beelink can reach it at this
+Mac's fixed LAN address (`OLLAMA_URL` in Beelink's `.env.host`). Reserve this IP
+in DHCP; on another Mac, change the plist to that machine's reserved LAN IP.
+The service binds only to that address, rather than every network interface.
+It keeps Homebrew's
 flash-attention and q8_0 KV cache settings. Homebrew's own service rewrites its
 plist on every restart and upgrade, so it stays stopped; running both would
-fight over the port. Ollama has no authentication: anything on the LAN can use
-it while it listens on `0.0.0.0`.
+fight over the port. Ollama has no authentication: any device that can reach
+this LAN address can use it. Restricting access to Beelink requires separate
+firewall rules.
 
 ```sh
 INSTALL_OLLAMA=1 ./bootstrap.brew.sh
 brew services stop ollama
 ./bootstrap.sh --apply --packages ollama
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.saegey.ollama.plist"
-curl -s http://localhost:11434/api/tags
+curl -fsS http://192.168.2.169:11434/api/tags
 ```
 
 To stop it, run `launchctl bootout "gui/$(id -u)/com.saegey.ollama"`.
+After changing the bind address on an existing installation, boot it out and
+run the `launchctl bootstrap` command above again. Local CLI commands also need
+`OLLAMA_HOST=192.168.2.169:11434`, since it no longer listens on localhost.
 
 ## Townhaus archive mount (macOS)
 
