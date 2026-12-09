@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $(uname -s) != Darwin ]]; then
+  echo 'This script only supports macOS.' >&2
+  exit 1
+fi
+
+if [[ $# != 2 || ( $1 != capture && $1 != apply ) ]]; then
+  echo 'Usage: scripts/openlogi-mouse-defaults {capture|apply} path/to/mouse.plist' >&2
+  exit 2
+fi
+
+action=$1
+profile=$2
+
+if [[ $action == capture ]]; then
+  if ! speed=$(defaults read -g com.apple.mouse.scaling 2>/dev/null); then
+    echo 'Set Tracking speed in System Settings → Mouse, then capture again.' >&2
+    exit 1
+  fi
+  # An unset key means macOS pointer acceleration is on.
+  linear=$(defaults read -g com.apple.mouse.linear 2>/dev/null || echo 0)
+  case "$linear" in
+    0) linear=false ;;
+    1) linear=true ;;
+  esac
+else
+  speed=$(plutil -extract trackingSpeed raw -o - -- "$profile")
+  linear=$(plutil -extract linear raw -expect bool -o - -- "$profile")
+fi
+
+if [[ ! $speed =~ ^(0|[1-9][0-9]*)(\.[0-9]+)?$ || ( $linear != true && $linear != false ) ]]; then
+  echo 'Expected a nonnegative tracking speed and a Boolean linear setting.' >&2
+  exit 1
+fi
+
+if [[ $action == capture ]]; then
+  temporary_profile=$(mktemp "${profile}.XXXXXX")
+  trap 'rm -f -- "$temporary_profile"' EXIT
+  printf '{"trackingSpeed":%s,"linear":%s}\n' "$speed" "$linear" |
+    plutil -convert xml1 -o "$temporary_profile" -- -
+  mv -f -- "$temporary_profile" "$profile"
+else
+  defaults write -g com.apple.mouse.scaling -float "$speed"
+  defaults write -g com.apple.mouse.linear -bool "$linear"
+fi
