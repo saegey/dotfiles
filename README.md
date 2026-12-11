@@ -598,7 +598,7 @@ On notched laptop displays, the bar fits in the 32-point strip beside the
 camera housing. A continuous monochrome background extends to the screen edges,
 with no outer margin, top offset, rounded corners, or border. A 220-point
 notch reservation keeps content clear of the camera. Workspaces and the active app stay on the left; shorter Now
-Playing text and status items stay on the right. The name label, date/time,
+Playing text, status items, and a compact 24-hour clock stay on the right. The name label, full date/time,
 volume, and audio-output widgets appear only on external displays, where the
 full-width 44-point bar and centered Now Playing item remain available. Display
 associations refresh automatically when docking or undocking. Dinky uses a
