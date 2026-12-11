@@ -453,7 +453,7 @@ changes, or the latest commit. Install with
 layout and keybindings before replacing the Files/Changes panel.
 See the [Zed and Hunk tabs guide](herdr-app/.config/herdr-app/mods/zed-tabs/README.md).
 
-`scripts/setup-screenshot-clipboard --apply` makes Command+Shift+4 copy a selected
+`python3 scripts/setup-screenshot-clipboard --apply` makes Command+Shift+4 copy a selected
 screenshot to the clipboard; add Control to save a file. The macOS defaults
 script applies this setting and preserves a backup of the original shortcuts.
 
