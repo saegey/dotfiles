@@ -365,9 +365,8 @@ On first launch, grant **OpenLogi Agent** Accessibility and Input Monitoring
 in System Settings → Privacy & Security. See the
 [OpenLogi installation guide](https://openlogi.org/docs/installation).
 
-The initial MX Master 3S / MX Keys S setup is stored in the machine-local
-`~/.config/openlogi/config.toml` so device identities and app-managed state stay
-local. It uses SmartShift in ratchet mode with release threshold 16, native
+The MX Master 3S / MX Keys S setup lives in `~/.config/openlogi/config.toml`.
+It uses SmartShift in ratchet mode with release threshold 16, native
 horizontal thumb scrolling, and a thumb-button click for Mission Control.
 Back/Forward retain browser navigation by default; with Herdr focused they
 send Cmd-Option-[ / Cmd-Option-] to switch spaces. Profiles follow the focused
@@ -400,6 +399,48 @@ default.
 The btop package links only the theme file, preserving your existing
 `btop.conf`. In btop, press `Esc`, choose **Options**, then select
 `catppuccin_mocha` as the color theme.
+
+### Sync OpenLogi and mouse tracking between Macs
+
+Use a private Git checkout for the Stow package. The live OpenLogi TOML contains
+device serials and is updated when you change bindings or DPI in the app.
+OpenLogi 0.9 preserves the Stow symlink when it saves. Use the same OpenLogi
+version on both Macs so both can read the same config schema.
+
+On the Mac whose settings you want to keep, quit OpenLogi and run these commands
+from this dotfiles checkout. Set `shared` to your private Git checkout.
+
+```sh
+shared="$HOME/.private-dotfiles"
+mkdir -p "$shared/openlogi/.config/openlogi"
+cp -p "$HOME/.config/openlogi/config.toml" "$shared/openlogi/.config/openlogi/config.toml"
+./scripts/openlogi-mouse-defaults capture "$shared/mouse.plist"
+```
+
+Commit and push only `openlogi/.config/openlogi/config.toml` and `mouse.plist` to
+the private repo. OpenLogi also creates a lock file beside the TOML, which can
+stay local. On both Macs, with OpenLogi closed and the private checkout up to
+date, move the existing regular `config.toml` to a backup, then link the package.
+
+```sh
+stow --simulate --verbose --no-folding --dir "$shared" --target "$HOME" openlogi
+stow --no-folding --dir "$shared" --target "$HOME" openlogi
+```
+
+Open OpenLogi to load the linked configuration. Future changes saved in the app
+can be committed to the private repo. Pull them on the other Mac and reopen
+OpenLogi to reload the updated file.
+
+On the other Mac, apply the captured tracking speed and acceleration with the
+following command. Log out and back in if the pointer does not pick up the change.
+
+```sh
+./scripts/openlogi-mouse-defaults apply "$shared/mouse.plist"
+```
+
+To sync a later tracking change, capture again on the Mac where you made it and
+apply the updated plist after pulling. The plist carries only the two mouse
+preferences.
 
 ## Caps Lock / Hyper (macOS)
 
