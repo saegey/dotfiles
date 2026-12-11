@@ -53,6 +53,9 @@ brew 'docker-credential-helper-ecr'
 brew 'modem-dev/tap/hunk'
 # Opt in on personal machines with INSTALL_BESZEL=1 ./bootstrap.brew.sh
 brew 'henrygd/beszel/beszel-agent' if ENV['INSTALL_BESZEL'] == '1'
+# Local LLM for Groovenet fact extraction: INSTALL_OLLAMA=1 ./bootstrap.brew.sh,
+# then the `ollama` Stow package (README: Ollama on the LAN)
+brew 'ollama' if ENV['INSTALL_OLLAMA'] == '1'
 
 # additional CLI tools
 brew 'ansible'
