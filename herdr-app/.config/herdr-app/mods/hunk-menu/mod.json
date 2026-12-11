@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Hunk review",
+  "overlay": {"kind": "popup", "at": "top", "offset": 48, "width": 480, "height": 440},
+  "palette": [{"title": "Choose Hunk diff", "command": "mod.open", "args": {"name": "hunk-menu"}, "words": "git review changes staged main diff"}]
+}

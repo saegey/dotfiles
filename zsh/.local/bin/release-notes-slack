@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Format a GitHub release's notes for a Slack post and copy them to the clipboard.
+
+    release-notes-slack              # latest release of skysafe/skysafe-cloud
+    release-notes-slack v1.77.2      # a specific tag
+    release-notes-slack --no-copy    # print only
+
+Slack's composer wants single-* bold and [text](url) links; ticket IDs link to
+Linear. Section emoji become :shortcodes: so they survive any paste path.
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+
+DEFAULT_REPO = 'skysafe/skysafe-cloud'
+DEFAULT_LINEAR = 'skysafe'
+DEFAULT_TICKET_PREFIX = 'SKY'
+
+EMOJI = {
+    '🎉': ':tada:',
+    '🐞': ':ladybug:',
+    '🐛': ':bug:',
+    '💾': ':floppy_disk:',
+    '🔐': ':closed_lock_with_key:',
+    '🚀': ':rocket:',
+    '📝': ':memo:',
+    '⚠️': ':warning:',
+    '🔥': ':fire:',
+}
+
+PR_LINE = re.compile(r'^\*\s+(?P<title>.+?)\s+by\s+@\S+\s+in\s+(?P<url>https://\S+/pull/(?P<num>\d+))\s*$')
+CHANGELOG = re.compile(r'\*\*Full Changelog\*\*:\s*(?P<url>https://\S+/compare/(?P<range>\S+))')
+
+
+def shortcode_emoji(text):
+    for char, code in EMOJI.items():
+        text = text.replace(char, code)
+    return text
+
+
+def clean_title(title):
+    title = re.sub(r'\s+across multiple ecosystems$', '', title)
+    title = re.sub(r'\bskysafe cloud\b', 'SkySafe Cloud', title, flags=re.I)
+    return title
+
+
+def link_tickets(text, prefix, workspace):
+    return re.sub(
+        rf'\b({re.escape(prefix)}-\d+)\b',
+        lambda m: f'[{m.group(1)}](https://linear.app/{workspace}/issue/{m.group(1)})',
+        text,
+    )
+
+
+def format_notes(tag, body, prefix=DEFAULT_TICKET_PREFIX, workspace=DEFAULT_LINEAR):
+    body = re.sub(r'<!--.*?-->', '', body, flags=re.S).replace('\r\n', '\n')
+    out = [f':mega: *We released* `{tag}`!', '']
+    for raw in body.split('\n'):
+        line = raw.strip()
+        if not line:
+            if out[-1] != '':
+                out.append('')
+            continue
+        if line.startswith('## '):  # "What's Changed"
+            continue
+        if line.startswith('#'):
+            heading = shortcode_emoji(line.lstrip('#').strip())
+            if out[-1] != '':
+                out.append('')
+            out.append(f'*{heading}*')
+            continue
+        if m := PR_LINE.match(line):
+            title = link_tickets(clean_title(m['title']), prefix, workspace)
+            out.append(f"• {title} ([#{m['num']}]({m['url']}))")
+            continue
+        if m := CHANGELOG.search(line):
+            if out[-1] != '':
+                out.append('')
+            out.append(f"[Full changelog {m['range']}]({m['url']})")
+            continue
+        out.append(link_tickets(line, prefix, workspace))
+    while out and out[-1] == '':
+        out.pop()
+    return '\n'.join(out) + '\n'
+
+
+def fetch_release(repo, tag):
+    cmd = ['gh', 'release', 'view', '--repo', repo, '--json', 'tagName,body']
+    if tag:
+        cmd.insert(3, tag)
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(result.stderr.strip() or f'gh release view failed for {tag or "latest"}')
+    data = json.loads(result.stdout)
+    return data['tagName'], data['body']
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('tag', nargs='?', help='release tag (default: latest release)')
+    parser.add_argument('--repo', default=DEFAULT_REPO)
+    parser.add_argument('--linear', default=DEFAULT_LINEAR, help='Linear workspace slug')
+    parser.add_argument('--prefix', default=DEFAULT_TICKET_PREFIX, help='ticket ID prefix')
+    parser.add_argument('--no-copy', action='store_true', help="don't copy to the clipboard")
+    args = parser.parse_args(argv)
+
+    tag, body = fetch_release(args.repo, args.tag)
+    text = format_notes(tag, body, args.prefix, args.linear)
+    sys.stdout.write(text)
+    if not args.no_copy and shutil.which('pbcopy'):
+        subprocess.run(['pbcopy'], input=text, text=True, check=True)
+        print(f'\n(copied {tag} notes to clipboard)', file=sys.stderr)
+
+
+if __name__ == '__main__':
+    main()

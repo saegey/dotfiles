@@ -67,7 +67,8 @@
     "ctrl-alt-6": "space.select:6",
     "ctrl-alt-7": "space.select:7",
     "ctrl-alt-8": "space.select:8",
-    "ctrl-alt-9": "space.select:9"
+    "ctrl-alt-9": "space.select:9",
+    "cmd-shift-g": "mod.open:hunk-menu"
   },
   "mod:attn-next": {
     "cmd-shift-j": "attn-next.next",

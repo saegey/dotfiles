@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Make Cmd-Shift-4 copy a selected screenshot directly to the clipboard."""
+import argparse
+from datetime import datetime
+from pathlib import Path
+import plistlib
+import subprocess
+import sys
+
+DOMAIN = 'com.apple.symbolichotkeys'
+KEY = 'AppleSymbolicHotKeys'
+
+
+def configure(apply=False):
+    if sys.platform != 'darwin':
+        raise SystemExit('This script only supports macOS.')
+    original = subprocess.check_output(['defaults', 'export', DOMAIN, '-'])
+    before = plistlib.loads(original).get(KEY, {})
+    shortcuts = {
+        # 31: copy selected area; Command + Shift.
+        '31': {'enabled': True, 'value': {'parameters': [52, 21, 1179648], 'type': 'standard'}},
+        # 30: save selected area as a file; Control + Command + Shift.
+        '30': {'enabled': True, 'value': {'parameters': [52, 21, 1441792], 'type': 'standard'}},
+    }
+    print('Cmd-Shift-4 → clipboard; Ctrl-Cmd-Shift-4 → save a file.')
+    if not apply:
+        print('Preview only; rerun with --apply.')
+        return
+    if all(before.get(key) == value for key, value in shortcuts.items()):
+        print('Screenshot shortcuts are already configured.')
+        return
+    backup_dir = Path.home() / '.local/state/dotfiles'
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    backup = backup_dir / ('screenshot-shortcuts-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f') + '.plist')
+    backup.write_bytes(original)
+    for key, value in shortcuts.items():
+        xml = plistlib.dumps(value).decode()
+        # defaults accepts a plist dictionary as the value of a dictionary entry.
+        subprocess.run(['defaults', 'write', DOMAIN, KEY, '-dict-add', key, xml], check=True)
+    after = plistlib.loads(subprocess.check_output(['defaults', 'export', DOMAIN, '-'])).get(KEY, {})
+    if not all(after.get(key) == value for key, value in shortcuts.items()):
+        raise RuntimeError(f'Shortcut verification failed. Original preferences: {backup}')
+    if {k: v for k, v in after.items() if k not in shortcuts} != {k: v for k, v in before.items() if k not in shortcuts}:
+        raise RuntimeError(f'Other shortcuts changed. Original preferences: {backup}')
+    subprocess.run(['/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings', '-u'], check=True)
+    print(f'Applied and verified. Backup: {backup}')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true')
+    configure(parser.parse_args().apply)

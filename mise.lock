@@ -3,8 +3,8 @@
 lockfile_version = 3
 
 [[tools."npm:@groovenet/cli"]]
-version = "4.3.0"
-aube = { path = ".mise/locks/npm-groovenet-cli/4.3.0~61f479e2", digest = "sha256:c2237ad8bc8d37ad59a52e9e365eff48a96f8318933acfa47fb162bfc8ce3b0b" }
+version = "4.4.0"
+aube = { path = ".mise/locks/npm-groovenet-cli/4.4.0~61f479e2", digest = "sha256:1a1fa2d35c6e7c741a9c092d9d1414f2388c924b73f6532657c9b74d71698d2d" }
 backend = "npm:@groovenet/cli"
 specifiers = ["latest"]
 
@@ -12,7 +12,7 @@ specifiers = ["latest"]
 allow_low_downloads = "true"
 
 [[tools."npm:@groovenet/player"]]
-version = "0.2.3"
-aube = { path = ".mise/locks/npm-groovenet-player/0.2.3", digest = "sha256:888dc3ccba0ff02648256526e9c41c7d8ff6b447ffea9b84fcc7722afa1b5703" }
+version = "0.2.4"
+aube = { path = ".mise/locks/npm-groovenet-player/0.2.4", digest = "sha256:a801a6bc303daeb9a89a5c67cb73944bfd12969f22c962c804b2da8ddac6b0f8" }
 backend = "npm:@groovenet/player"
 specifiers = ["latest"]

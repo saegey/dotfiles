@@ -44,6 +44,7 @@ end
 hs.shutdownCallback = function() capsHyper:stop() end
 
 local appShortcuts = {
+  {key = 'h', name = 'Herdr', bundleID = 'dev.herdr.app'},
   {key = 't', name = 'Ghostty', bundleID = 'com.mitchellh.ghostty'},
   {key = 'b', name = 'Chrome', bundleID = 'com.google.Chrome'},
   {key = 'l', name = 'Linear', bundleID = 'com.linear'},
@@ -63,15 +64,42 @@ for _, app in ipairs(appShortcuts) do
   end)
 end
 
+-- Replace app cycling with Tuna's searchable launcher.
+-- macOS reserves Cmd+Tab, so intercept it before the system app switcher.
+tunaSwitcher = hs.eventtap.new({
+  hs.eventtap.event.types.keyDown,
+  hs.eventtap.event.types.keyUp,
+}, function(event)
+  if event:getKeyCode() ~= hs.keycodes.map.tab then return false end
+  local flags = event:getFlags()
+  if not flags.cmd or flags.alt or flags.ctrl or flags.shift or flags.fn then
+    return false
+  end
+  if event:getType() == hs.eventtap.event.types.keyDown
+    and event:getProperty(hs.eventtap.event.properties.keyboardEventAutorepeat) == 0 then
+    hs.urlevent.openURLWithBundle('tuna://search', 'com.brnbw.Tuna')
+  end
+  return true
+end):start()
+
 -- Match Herdr's sidebar shortcut in Chrome and Linear.
 local sidebarShortcuts = {
-  ['com.google.Chrome'] = {modifiers = {'cmd', 'shift'}, key = 'l'},
+  -- Invoke Chrome's menu directly: web apps can consume the Cmd-Shift-L chord.
+  ['com.google.Chrome'] = {menuItems = {
+    {'View', 'Collapse Vertical Tabs'},
+    {'View', 'Expand Vertical Tabs'},
+  }},
   ['com.linear'] = {modifiers = {}, key = '['},
 }
 local appSidebarHotkey = hs.hotkey.new({'cmd'}, '[', function()
   local app = hs.application.frontmostApplication()
   local shortcut = app and sidebarShortcuts[app:bundleID()]
-  if shortcut then
+  if shortcut and shortcut.menuItems then
+    for _, menuItem in ipairs(shortcut.menuItems) do
+      if app:selectMenuItem(menuItem) then return end
+    end
+    hs.alert.show('Chrome vertical tabs command unavailable')
+  elseif shortcut then
     hs.eventtap.keyStroke(shortcut.modifiers, shortcut.key, 0, app)
   end
 end)
@@ -92,6 +120,7 @@ updateAppSidebarHotkey()
 
 -- Generate the help text from the bindings so it stays in sync.
 local appShortcutLines = {'Apps · Hyper = hold Caps Lock (⌃⌥⇧⌘)'}
+table.insert(appShortcutLines, '⌘ Tab  Tuna search')
 for _, app in ipairs(appShortcuts) do
   table.insert(appShortcutLines, string.format('Hyper %s  %s', app.key:upper(), app.name))
 end
