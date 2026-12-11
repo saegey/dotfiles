@@ -331,7 +331,7 @@ class DesktopThemeTests(unittest.TestCase):
             # Success, warning, error, and presence colors remain Slack-owned.
             for name in ('dt_color-content-hgl-2', 'dt_color-content-hgl-3', 'dt_color-content-imp'):
                 self.assertNotIn(name, variables)
-            for unwanted in ('font-family', 'display: none', 'filter:', '@import', 'url(', '* {',
+            for unwanted in ('display: none', 'filter:', '@import', 'url(', '* {',
                              'domain("slack.com")'):
                 self.assertNotIn(unwanted, style)
 

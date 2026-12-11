@@ -427,9 +427,13 @@ Karabiner rule. Existing Karabiner configs must be merged or backed up before
 linking; bootstrap will refuse a conflicting file.
 
 With the Hammerspoon package linked and loaded, hold Caps Lock and press
-**T** for Ghostty, **B** for Chrome, **L** for Linear, **S** for Slack,
+**H** for Herdr, **T** for Ghostty, **B** for Chrome, **L** for Linear, **S** for Slack,
 **P** for 1Password, or **K** for Secretive. Each shortcut focuses or launches
 the app; Dinky handles workspace switching and placement of new windows.
+Command+Tab opens Tuna search instead of the macOS app switcher. Type an app
+name and press Return to switch; Escape dismisses Tuna.
+Command+[ toggles Chrome's vertical tab sidebar through its View menu, so
+Slack and other web apps cannot consume the forwarded sidebar shortcut.
 Command+Option+/ toggles the persistent two-column shortcut overlay, including
 app launchers, dedicated spaces, window controls, and Herdr shortcuts. Escape
 closes it. The panel centers inside the usable screen area, with text capped at
@@ -440,6 +444,23 @@ Command+Option+Arrow keys focus the pane in that direction; the original
 Control+B then H/J/K/L bindings also work. Ghostty's own bindings for these
 chords are unbound so Herdr can receive them. Reload
 Ghostty's configuration and run `herdr server reload-config` after linking changes.
+
+The personal Herdr tab bar opens the active space in Zed, using its saved SSH
+destination for remote projects. The Hunk button and Command+Shift+G open a
+review chooser for local main, origin/main, staged, unstaged, all uncommitted
+changes, or the latest commit. Install with
+`python3 scripts/setup-herdr-app-zed --apply`; it backs up the active personal
+layout and keybindings before replacing the Files/Changes panel.
+See the [Zed and Hunk tabs guide](herdr-app/.config/herdr-app/mods/zed-tabs/README.md).
+
+`python3 scripts/setup-screenshot-clipboard --apply` makes Command+Shift+4 copy a selected
+screenshot to the clipboard; add Control to save a file. The macOS defaults
+script applies this setting and preserves a backup of the original shortcuts.
+
+`release-notes-slack [tag]` formats GitHub release notes for Slack and copies
+them to the clipboard, including links to PRs and Linear tickets. It defaults
+to the latest SkySafe Cloud release; use `--repo`, `--linear`, and `--prefix`
+for other projects, or `--no-copy` to print only.
 
 ## Dinky trial (macOS)
 
@@ -531,13 +552,14 @@ Dinky's workspace, focus, startup and display hooks update the bar. A 30-second
 fallback refresh handles Dinky being stopped or relaunched. Keep **Displays
 have separate Spaces** enabled, and set the native menu bar to automatically
 hide so it can be revealed at the screen edge without overlapping SketchyBar.
-The Dinky config reserves 56 points at the top for the 36-point floating bar.
-On notched laptop displays, the bar fits in the 24-point strip beside the
-camera housing. Two rounded Catppuccin panels span the left and right sides,
-with a transparent 220-point gap around the notch. Workspaces and the active app stay on the left; shorter Now
+The Dinky config reserves 56 points at the top for the 44-point bar.
+On notched laptop displays, the bar fits in the 32-point strip beside the
+camera housing. A continuous monochrome background extends to the screen edges,
+with no outer margin, top offset, rounded corners, or border. A 220-point
+notch reservation keeps content clear of the camera. Workspaces and the active app stay on the left; shorter Now
 Playing text and status items stay on the right. The name label, date/time,
 volume, and audio-output widgets appear only on external displays, where the
-full-width 36-point floating panel and centered Now Playing item remain available. Display
+full-width 44-point bar and centered Now Playing item remain available. Display
 associations refresh automatically when docking or undocking. Dinky uses a
 10-point top gap on the built-in screen to reclaim the space below the notch.
 

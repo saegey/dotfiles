@@ -210,7 +210,10 @@ the default catalog targets.
 Slack's web client at app.slack.com follows the same light/dark pair as GitHub
 and Linear. Its Slack Kit tokens and legacy RGB variables receive palette
 colors for surfaces, text, borders, links and focus states. Success, warning,
-error and presence colors stay with Slack. Fonts and layout are unchanged.
+error and presence colors stay with Slack. Text uses Maple Mono NF at 14px and
+medium weight (500), approximating Ghostty's size and extra stroke thickening.
+Bold text, unread indicators, and icon fonts retain their own styling. Edit
+`slack_style` in `zsh/.local/bin/desktop-theme` to adjust the typography.
 This does not theme the native Slack app or slack.com marketing pages. Rebuild
 with `./scripts/setup-vimium-c` once to enable the Slack domain and permission;
 accept site access if Chrome prompts. Disable duplicate Stylus color themes.

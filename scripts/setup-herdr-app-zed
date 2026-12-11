@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Replace Files and Changes with Zed and Hunk launchers in the active personal Herdr layout."""
+import argparse
+from copy import deepcopy
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+SOURCE = Path(__file__).resolve().parents[1] / 'herdr-app/.config/herdr-app/mods/zed-tabs'
+SOURCES = (SOURCE, SOURCE.with_name('hunk-menu'))
+SHORTCUT = 'cmd-shift-g'
+ACTION = 'mod.open:hunk-menu'
+
+
+def merged_keys(keys):
+    result = deepcopy(keys)
+    if not isinstance(result.get('global'), dict):
+        raise ValueError('Expected keys.json with a global section')
+    for section, bindings in result.items():
+        if not isinstance(bindings, dict):
+            raise ValueError('Invalid key section: ' + section)
+        if SHORTCUT in bindings and bindings[SHORTCUT] != ACTION:
+            raise ValueError(f'{SHORTCUT} already has a binding in {section}')
+    result['global'][SHORTCUT] = ACTION
+    return result
+
+
+def zed_layout(layout):
+    result = deepcopy(layout)
+    count = 0
+
+    def visit(node):
+        nonlocal count
+        if node.get('content', {}).get('mod') in ('tabs', 'zed-tabs'):
+            node['content']['mod'] = 'zed-tabs'
+            count += 1
+        if 'children' in node:
+            node['children'] = [c for c in node['children'] if c.get('id') != 'panel']
+        for child in node.get('children', []):
+            visit(child)
+
+    visit(result)
+    if count != 1:
+        raise ValueError('Expected exactly one tabs or zed-tabs mod in the active layout')
+    return result
+
+
+def install(app_home, apply=False):
+    app_home = Path(app_home).expanduser()
+    env = dict(os.environ, HERDR_APP_HOME=str(app_home))
+
+    def command(*args):
+        return json.loads(subprocess.run(['herdr-app', *args], check=True,
+            capture_output=True, text=True, env=env).stdout)
+
+    name = command('status')['layout']
+    path = app_home / 'layouts' / (name + '.json')
+    original = json.loads(path.read_text())
+    if not original.get('cloned_from'):
+        raise ValueError('Switch to a personal cloned layout before installing')
+    updated = zed_layout(original)
+    keys_path = app_home / 'keys.json'
+    updated_keys = merged_keys(json.loads(keys_path.read_text()))
+    print(f'Replace Files with Zed in {name}; replace Changes with Hunk.')
+    print('Cmd-Shift-G opens the Hunk review menu.')
+    if not apply:
+        print('Preview only; rerun with --apply.')
+        return
+    backup = app_home / ('zed-backup-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
+    backup.mkdir()
+    shutil.copy2(path, backup / path.name)
+    shutil.copy2(keys_path, backup / 'keys.json')
+    for source_dir in SOURCES:
+        target = app_home / 'mods' / source_dir.name
+        if target.exists():
+            shutil.copytree(target, backup / target.name, symlinks=True)
+        target.mkdir(parents=True, exist_ok=True)
+        for source in source_dir.iterdir():
+            if source.is_file():
+                destination = target / source.name
+                if destination.is_symlink():
+                    destination.unlink()
+                shutil.copy2(source, destination)
+        # Validate before connecting the menu to the button and shortcut.
+        subprocess.run(['herdr-app', 'check', str(target)], check=True, env=env)
+    temporary = path.with_suffix('.json.zed-tmp')
+    temporary.write_text(json.dumps(updated, indent=2) + '\n')
+    temporary.replace(path)
+    temporary_keys = keys_path.with_suffix('.json.zed-tmp')
+    temporary_keys.write_text(json.dumps(updated_keys, indent=2) + '\n')
+    temporary_keys.replace(keys_path)
+    print(f'Installed. Backup: {backup}')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--app-home', type=Path,
+        default=Path(os.environ.get('HERDR_APP_HOME', '~/.config/herdr-app')).expanduser())
+    args = parser.parse_args()
+    install(args.app_home, args.apply)
