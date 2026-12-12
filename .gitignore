@@ -36,3 +36,6 @@ browser/extensions/.local/
 
 # Machine-local appearance selection; shared palettes remain tracked.
 themes/.local/
+
+# Machine-local scripts.
+scripts/.local/

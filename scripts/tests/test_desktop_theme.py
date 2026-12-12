@@ -295,10 +295,14 @@ class DesktopThemeTests(unittest.TestCase):
             style = THEME['assets']('linear', colors)['browser/linear-theme.user.css']
             self.assertIn('@-moz-document domain("linear.app")', style)
             self.assertIn('[class*="theme-provider-"]', style)
+            # Legacy scopes reset aliases locally, including the header's
+            # background; they must be overridden rather than inherited.
+            self.assertIn('html:root .sx-bh3tsk, html:root .sx-1dbcpdm {', style)
             variables = dict(re.findall(r'--([\w-]+): (#[0-9a-f]{6}) !important;', style))
             self.assertEqual(variables['sx-1ubxoo9'], colors['background'])
             self.assertEqual(variables['sx-3zwjav'], colors['foreground'])
             self.assertEqual(variables['sx-n8xqcl'], colors['accent'])
+            self.assertEqual(variables['header-color'], colors['background'])
             def contrast(text):
                 low, high = sorted((THEME['luminance'](text), THEME['luminance'](colors['accent'])))
                 return (high + .05) / (low + .05)

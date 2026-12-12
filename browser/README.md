@@ -201,7 +201,7 @@ Linear uses the same palette as GitHub, including the configured light/dark
 pair. Its override covers backgrounds, text, controls, borders and focus colors;
 issue statuses and label colors retain Linear's own colors. It applies to the
 web app at linear.app, not the native desktop app. Linear's generated StyleX
-color variable names are mapped in `linear_style` in `desktop-theme`; if an app
+color variable names and legacy theme scopes are mapped in `linear_style` in `desktop-theme`; if an app
 update renames them, refresh that mapping from the public app's theme module.
 Rebuild with `./scripts/setup-vimium-c` after adding Linear so the extension has
 the new domain mapping and host permission. Gmail is supported but disabled in
@@ -210,8 +210,11 @@ the default catalog targets.
 Slack's web client at app.slack.com follows the same light/dark pair as GitHub
 and Linear. Its Slack Kit tokens and legacy RGB variables receive palette
 colors for surfaces, text, borders, links and focus states. Success, warning,
-error and presence colors stay with Slack. Text uses Maple Mono NF at 14px and
+error and presence colors stay with Slack. Text uses Maple Mono NF at 13px and
 medium weight (500), approximating Ghostty's size and extra stroke thickening.
+Formatted message headings, quotes, code blocks, and app attachments also use
+13px text, as do sidebar channel names, section headings, channel titles, and
+thread reply labels.
 Bold text, unread indicators, and icon fonts retain their own styling. Edit
 `slack_style` in `zsh/.local/bin/desktop-theme` to adjust the typography.
 This does not theme the native Slack app or slack.com marketing pages. Rebuild

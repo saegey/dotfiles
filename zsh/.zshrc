@@ -79,6 +79,10 @@ shortcuts() {
   print -r -- '  mono-font     list fonts; mono-font <id> switches app configs'
   print -r -- '  desktop-theme list themes; desktop-theme <id> switches app colors'
   print -r -- '  awho          AWS role in use (--profile NAME to check one)'
+  if [[ -d "$HOME/.dotfiles/scripts/.local" ]]; then
+    print -r -- '  rwc [tag]     release notes -> "What'"'"'s changed" paragraph, copied'
+    print -r -- '  (local scripts on PATH: ls ~/.dotfiles/scripts/.local)'
+  fi
   if [[ "$OSTYPE" == darwin* ]]; then
     print -r -- '  chrome-tailscale  Chrome profile using SOCKS proxy at 127.0.0.1:1055'
   fi
@@ -293,3 +297,10 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 
 # Added by Kiri: its docker and kiri commands (kiri setup --uninstall removes this)
 case ":$PATH:" in *":$HOME/.kiri/bin:"*) ;; *) export PATH="$PATH:$HOME/.kiri/bin" ;; esac
+
+# Machine-local scripts (gitignored): every executable in scripts/.local is a
+# command. Appended, so a local script never shadows a real one.
+if [[ -d "$HOME/.dotfiles/scripts/.local" ]]; then
+  case ":$PATH:" in *":$HOME/.dotfiles/scripts/.local:"*) ;; *) export PATH="$PATH:$HOME/.dotfiles/scripts/.local" ;; esac
+  alias rwc='release-whats-changed'
+fi
