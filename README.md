@@ -497,6 +497,8 @@ See the [Zed and Hunk tabs guide](herdr-app/.config/herdr-app/mods/zed-tabs/READ
 `python3 scripts/setup-screenshot-clipboard --apply` makes Command+Shift+4 copy a selected
 screenshot to the clipboard; add Control to save a file. The macOS defaults
 script applies this setting and preserves a backup of the original shortcuts.
+With `./scripts/setup-git-hooks --apply` enabled for the checkout, merge and rebase
+pulls that update the checkout also apply these two shortcuts on macOS.
 
 `release-notes-slack [tag]` formats GitHub release notes for Slack and copies
 them to the clipboard, including links to PRs and Linear tickets. It defaults
@@ -553,9 +555,9 @@ brew install --cask font-jetbrains-mono
 brew services start sketchybar
 ```
 
-The monochrome bar keeps black backgrounds at 80% opacity and white text and
-icons across all desktop themes. Inactive items and borders use translucent
-white. `desktop-theme` preserves this palette when switching themes.
+The monochrome bar follows macOS appearance. Light mode uses a translucent
+menu-bar gray with dark text and icons. Dark mode uses black at 80% opacity
+with white text and icons. `desktop-theme` preserves both palettes.
 The bar uses Maple Mono NF and shows clickable Dinky workspaces
 1–5, the active app, Now Playing, network and Tailscale status, audio output,
 Homebrew updates, volume, and a clock. Battery status appears only when the Mac
@@ -593,14 +595,14 @@ Dinky's workspace, focus, startup and display hooks update the bar. A 30-second
 fallback refresh handles Dinky being stopped or relaunched. Keep **Displays
 have separate Spaces** enabled, and set the native menu bar to automatically
 hide so it can be revealed at the screen edge without overlapping SketchyBar.
-The Dinky config reserves 56 points at the top for the 44-point bar.
+The Dinky config reserves 42 points at the top for the 30-point external bar.
 On notched laptop displays, the bar fits in the 32-point strip beside the
 camera housing. A continuous monochrome background extends to the screen edges,
 with no outer margin, top offset, rounded corners, or border. A 220-point
 notch reservation keeps content clear of the camera. Workspaces and the active app stay on the left; shorter Now
 Playing text, status items, and a compact 24-hour clock stay on the right. The name label, full date/time,
 volume, and audio-output widgets appear only on external displays, where the
-full-width 44-point bar and centered Now Playing item remain available. Display
+full-width bar matches the native menu bar height and keeps Now Playing centered. Display
 associations refresh automatically when docking or undocking. Dinky uses a
 10-point top gap on the built-in screen to reclaim the space below the notch.
 
@@ -812,14 +814,15 @@ The generated `~/.config/herdr/plugins.json` contains absolute paths and cached
 metadata, so it stays machine-local. Plugins outside the list are left alone.
 Existing GitHub plugins are not updated by setup; use `herdr plugin update`.
 
-On each machine, enable a reminder after pulling Herdr changes (merge or rebase):
+On each machine, enable the hooks for merge and rebase pulls:
 
 ```sh
 ./scripts/setup-git-hooks --apply # once per clone
 ```
 
-The tracked Git hooks print a reminder only when Herdr files or its setup scripts
-change. They never install anything or prompt for input during a pull. After the
+The tracked Git hooks print a reminder when Herdr files or its setup scripts
+change. On macOS they also apply the screenshot shortcuts. They never install
+anything or prompt for input during a pull. After the
 reminder, run `./scripts/update-herdr` to apply Stow links, register plugins, and
 reload Herdr in one step. This can install missing GitHub plugins and run their
 build hooks; already installed GitHub plugins still use `herdr plugin update`.
@@ -834,7 +837,7 @@ When `desktop-theme` has saved a local selection and detached Herdr's config,
 updates preserve that local file and Stow the rest of the package. Merge future
 changes to `herdr/.config/herdr/config.toml` into the local copy manually.
 Hook setup refuses to replace an existing custom hooks path or
-bypass existing pull hooks. Disable reminders with
+bypass existing pull hooks. Disable these hooks with
 `git config --local --unset core.hooksPath`.
 
 Command+1–9 switches tabs. Control+Option+1–9 switches workspaces, and

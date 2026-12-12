@@ -2,4 +2,7 @@
 # Git invokes this after a merge pull, including a fast-forward.
 root=$(git rev-parse --show-toplevel) || exit 0
 "$root/scripts/check-herdr-update" ORIG_HEAD HEAD
+if [[ $(uname -s) == Darwin ]]; then
+  python3 "$root/scripts/setup-screenshot-clipboard" --apply >/dev/null
+fi
 exit 0

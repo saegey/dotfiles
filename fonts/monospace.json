@@ -33,7 +33,7 @@
     },
     "maple-mono-nf": {
       "family": "Maple Mono NF",
-      "bar_style": "Medium",
+      "bar_style": "SemiBold",
       "cask": "font-maple-mono-nf"
     },
     "0xproto": {
