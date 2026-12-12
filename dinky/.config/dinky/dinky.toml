@@ -28,8 +28,8 @@ side = 'left'
 
 [gaps]
 inner = 20
-# Leave room for the floating SketchyBar and a gap below it.
-outer = { top = 56, bottom = 10, left = 10, right = 10 }
+# Leave room for the 30-point external SketchyBar and a 12-point gap below it.
+outer = { top = 42, bottom = 10, left = 10, right = 10 }
 
 # The compact laptop bar fits alongside the notch, outside the usable area.
 [display.built-in]

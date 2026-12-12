@@ -26,7 +26,7 @@ def render(root, font, home=None):
         ('herdr-app/.config/herdr-app/settings.json', r'^(\s*"(?:font|ui_font)":\s*")[^"]*(")', family, 2),
         ('zed/.config/zed/settings.json', r'^(\s*"(?:ui_font_family|buffer_font_family|font_family)":\s*")[^"]*(")', family, 3),
         ('hammerspoon/.hammerspoon/init.lua', r"^(\s*textFont\s*=\s*')[^']*(')", family, 1),
-        ('sketchybar/.config/sketchybar/sketchybarrc', r'((?:label|icon)\.font=")[^":]+:(?:Medium|Regular)(:1[12]\.0")', family + ':' + font['bar_style'], 3),
+        ('sketchybar/.config/sketchybar/sketchybarrc', r'((?:label|icon)\.font=")[^":]+:(?:SemiBold|Medium|Regular)(:1[12]\.0")', family + ':' + font['bar_style'], 4),
     ]
     result = {}
     for path, pattern, value, count in rules:

@@ -5,15 +5,15 @@ export CONFIG_DIR="${CONFIG_DIR:-$HOME/.config/sketchybar}"
 source "$CONFIG_DIR/plugins/env.sh"
 plugin_dir="$CONFIG_DIR/plugins"
 
-# Fit inside the notch-height strip on laptops; external bars stay full-height.
-sketchybar --bar position=top height=44 notch_display_height=32 \
+# Match the 30-point external menu bar and keep the laptop's notch-height strip.
+sketchybar --bar position=top height=30 notch_display_height=32 \
   margin=0 y_offset=0 notch_offset=0 notch_width=220 \
   color="$PANEL" border_width=0 \
   corner_radius=0 blur_radius=0 shadow=off \
   padding_left=0 padding_right=0 display=all topmost=off
 
 sketchybar --default icon.drawing=off \
-  label.font="Maple Mono NF:Medium:12.0" label.color="$TEXT" \
+  label.font="Maple Mono NF:SemiBold:12.0" label.color="$TEXT" \
   label.padding_left=8 label.padding_right=8 \
   padding_left=2 padding_right=2 \
   background.height=24 background.corner_radius=8
@@ -49,7 +49,7 @@ sketchybar --add item front_app left \
 sketchybar --add item media center \
   --set media drawing=off updates=on update_freq=5 \
   icon.drawing=on icon.color="$GREEN" \
-  icon.font="Maple Mono NF:Medium:11.0" icon.padding_left=8 \
+  icon.font="Maple Mono NF:SemiBold:11.0" icon.padding_left=8 \
   icon.padding_right=0 label.max_chars=48 \
   script="$plugin_dir/media.sh" \
   --subscribe media mouse.clicked system_woke
@@ -57,7 +57,7 @@ sketchybar --add item media center \
 # Keep a time-only clock at the right edge of the laptop display.
 sketchybar --add item clock.compact right \
   --set clock.compact drawing=off updates=on update_freq=30 \
-  label.font="Maple Mono NF:Medium:11.0" label.color="$LAVENDER" padding_right=10 \
+  label.font="Maple Mono NF:SemiBold:11.0" label.color="$LAVENDER" padding_right=10 \
   script="$plugin_dir/clock.sh" click_script="open -a Calendar" \
   --subscribe clock.compact system_woke
 
@@ -143,7 +143,7 @@ sketchybar --add item media.compact right \
   --set media.compact drawing=off updates=on update_freq=5 \
   icon.drawing=on icon.color="$GREEN" \
   icon.font="0xProto Nerd Font Mono:Regular:15.0" icon.padding_left=4 \
-  icon.padding_right=0 label.font="Maple Mono NF:Medium:11.0" label.max_chars=16 \
+  icon.padding_right=0 label.font="Maple Mono NF:SemiBold:11.0" label.max_chars=16 \
   script="$plugin_dir/media.sh" \
   --subscribe media.compact mouse.clicked system_woke
 

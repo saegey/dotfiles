@@ -1,4 +1,5 @@
-"""Exercise post-pull reminders in real, temporary Git repositories."""
+"""Exercise post-pull setup in real, temporary Git repositories."""
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,6 +15,7 @@ class GitHookTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory(prefix='dotfiles-hooks-')
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        self.test_bin = self.root / '.git/test-bin'
         self.git('init', '-b', 'main')
         # Override inherited global configuration for reproducible hook behavior.
         self.git('config', '--local', 'core.hooksPath', '.git/hooks')
@@ -25,13 +27,25 @@ class GitHookTests(unittest.TestCase):
         (self.root / 'herdr').mkdir()
         (self.root / 'herdr/config').write_text('initial\n')
         (self.root / 'other').write_text('initial\n')
+        (self.root / 'scripts/setup-screenshot-clipboard').write_text(
+            'import sys\nfrom pathlib import Path\n'
+            'Path(".git/screenshot-setup").write_text(" ".join(sys.argv[1:]))\n')
+        self.test_bin.mkdir()
+        self.set_platform('Darwin')
         self.git('add', '.')
         self.git('commit', '-m', 'Initial')
         self.git('config', '--local', '--unset', 'core.hooksPath')
 
+    def set_platform(self, platform):
+        uname = self.test_bin / 'uname'
+        uname.write_text(f'#!/bin/sh\nprintf "%s\\n" {platform}\n')
+        uname.chmod(0o755)
+
     def run_command(self, *args, check=True):
+        env = os.environ.copy()
+        env['PATH'] = f'{self.test_bin}{os.pathsep}{env["PATH"]}'
         return subprocess.run(args, cwd=self.root, text=True,
-                              capture_output=True, check=check)
+                              capture_output=True, check=check, env=env)
 
     def git(self, *args):
         return self.run_command('git', '-c', 'commit.gpgsign=false',
@@ -53,6 +67,7 @@ class GitHookTests(unittest.TestCase):
         self.git('checkout', 'main')
         result = self.git('merge', '--ff-only', 'incoming')
         self.assertIn('./scripts/update-herdr', result.stderr)
+        self.assertEqual((self.root / '.git/screenshot-setup').read_text(), '--apply')
 
     def test_unrelated_merge_is_quiet(self):
         self.install()
@@ -61,6 +76,15 @@ class GitHookTests(unittest.TestCase):
         self.git('checkout', 'main')
         result = self.git('merge', '--ff-only', 'incoming')
         self.assertNotIn('./scripts/update-herdr', result.stderr)
+
+    def test_non_macos_merge_skips_screenshot_setup(self):
+        self.set_platform('Linux')
+        self.install()
+        self.git('checkout', '-b', 'incoming')
+        self.change('other', 'unrelated\n')
+        self.git('checkout', 'main')
+        self.git('merge', '--ff-only', 'incoming')
+        self.assertFalse((self.root / '.git/screenshot-setup').exists())
 
     def test_gui_mod_merge_reminds(self):
         self.install()
@@ -80,6 +104,7 @@ class GitHookTests(unittest.TestCase):
         self.git('checkout', 'local')
         result = self.git('rebase', 'main')
         self.assertIn('./scripts/update-herdr', result.stderr)
+        self.assertEqual((self.root / '.git/screenshot-setup').read_text(), '--apply')
 
     def test_setup_is_repeatable(self):
         self.install()

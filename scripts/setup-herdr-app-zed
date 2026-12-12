@@ -63,7 +63,8 @@ def install(app_home, apply=False):
         raise ValueError('Switch to a personal cloned layout before installing')
     updated = zed_layout(original)
     keys_path = app_home / 'keys.json'
-    updated_keys = merged_keys(json.loads(keys_path.read_text()))
+    original_keys = json.loads(keys_path.read_text())
+    updated_keys = merged_keys(original_keys)
     print(f'Replace Files with Zed in {name}; replace Changes with Hunk.')
     print('Cmd-Shift-G opens the Hunk review menu.')
     if not apply:
@@ -89,9 +90,11 @@ def install(app_home, apply=False):
     temporary = path.with_suffix('.json.zed-tmp')
     temporary.write_text(json.dumps(updated, indent=2) + '\n')
     temporary.replace(path)
-    temporary_keys = keys_path.with_suffix('.json.zed-tmp')
-    temporary_keys.write_text(json.dumps(updated_keys, indent=2) + '\n')
-    temporary_keys.replace(keys_path)
+    if updated_keys != original_keys:
+        keys_path = keys_path.resolve()
+        temporary_keys = keys_path.with_suffix('.json.zed-tmp')
+        temporary_keys.write_text(json.dumps(updated_keys, indent=2) + '\n')
+        temporary_keys.replace(keys_path)
     print(f'Installed. Backup: {backup}')
 
 

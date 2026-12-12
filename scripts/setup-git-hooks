@@ -22,4 +22,4 @@ if [[ $current != .githooks ]]; then
   done
 fi
 git config --local core.hooksPath .githooks
-echo 'Enabled Herdr update reminders after merge and rebase pulls in this checkout.'
+echo 'Enabled Herdr update reminders and macOS screenshot setup after merge and rebase pulls in this checkout.'

@@ -8,4 +8,7 @@ done
 [[ -n $previous ]] || exit 0
 root=$(git rev-parse --show-toplevel) || exit 0
 "$root/scripts/check-herdr-update" "$previous" HEAD
+if [[ $(uname -s) == Darwin ]]; then
+  python3 "$root/scripts/setup-screenshot-clipboard" --apply >/dev/null
+fi
 exit 0
