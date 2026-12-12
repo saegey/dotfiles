@@ -666,6 +666,9 @@ Claude's background updater is disabled in `claude/.claude/settings.json` so
 mise owns its version. Use mise for updates and avoid additional npm, pnpm,
 Homebrew, or standalone installations of these CLIs.
 
+Tool requests stay in the checked-in mise TOML files. Generated `mise.lock`
+files and package lock metadata stay local to each machine.
+
 Install the shared CLI footer with:
 
 ```sh

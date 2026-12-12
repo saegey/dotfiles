@@ -71,7 +71,8 @@ done
 
 cd "${SCRIPTDIR}"
 echo "Packages: ${packages[*]}"
-stow_args=(--no-folding --ignore='(^|/)__pycache__(/|$)' --ignore='\.py[cod]$')
+stow_args=(--no-folding --ignore='(^|/)__pycache__(/|$)' --ignore='\.py[cod]$'
+  --ignore='^\.config/mise/(mise\.lock$|locks(/|$))')
 for package in "${packages[@]}"; do
   if [[ "$package" == herdr && -f "$SCRIPTDIR/themes/.local/selection.json" &&
         -f "$HOME/.config/herdr/config.toml" && ! -L "$HOME/.config/herdr/config.toml" ]]; then
