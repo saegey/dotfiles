@@ -31,8 +31,10 @@ fi
 
 if (( ${#internal[@]} )); then
   internal_ids=$(IFS=,; printf '%s' "${internal[*]}")
+  args+=(--set clock.compact display="$internal_ids" drawing=on updates=on)
   args+=(--set media.compact display="$internal_ids" updates=on)
 else
+  args+=(--set clock.compact drawing=off updates=off)
   args+=(--set media.compact drawing=off updates=off)
 fi
 

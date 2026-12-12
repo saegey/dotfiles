@@ -54,6 +54,13 @@ sketchybar --add item media center \
   script="$plugin_dir/media.sh" \
   --subscribe media mouse.clicked system_woke
 
+# Keep a time-only clock at the right edge of the laptop display.
+sketchybar --add item clock.compact right \
+  --set clock.compact drawing=off updates=on update_freq=30 \
+  label.font="Maple Mono NF:Medium:11.0" label.color="$LAVENDER" padding_right=10 \
+  script="$plugin_dir/clock.sh" click_script="open -a Calendar" \
+  --subscribe clock.compact system_woke
+
 sketchybar --add item clock right \
   --set clock update_freq=30 label.color="$LAVENDER" padding_right=10 \
   script="$plugin_dir/clock.sh" click_script="open -a Calendar" \

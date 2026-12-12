@@ -54,6 +54,9 @@ alias gf='git fetch'
 alias gpl='git pull'
 alias ghdash='gh dash --config "$HOME/.config/gh-dash/review-gui.yml"'
 alias v='zed .'
+# Show or remove the Mac mini in Herdr app; remote terminals keep running.
+alias mini-on='hc machine add macmini --name macmini'
+alias mini-off='hc machine rm macmini'
 # The role AWS actually resolves for a profile (pass --profile NAME); the prompt
 # only shows $AWS_PROFILE, which explicit profiles in Terraform ignore.
 alias awho='aws sts get-caller-identity --query Arn --output text'
@@ -72,6 +75,7 @@ shortcuts() {
   print -r -- '  gco           git checkout <branch>'
   print -r -- '  gf/gpl        git fetch / pull'
   print -r -- '  ghdash        GH Dash with PR review actions (Herdr app)'
+  print -r -- '  mini-on/off   add/remove Mac mini in Herdr app (terminals keep running)'
   print -r -- '  mono-font     list fonts; mono-font <id> switches app configs'
   print -r -- '  desktop-theme list themes; desktop-theme <id> switches app colors'
   print -r -- '  awho          AWS role in use (--profile NAME to check one)'
