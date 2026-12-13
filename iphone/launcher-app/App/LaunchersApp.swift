@@ -24,6 +24,12 @@ struct LaunchersApp: App {
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        HealthSync.shared.startObserving()  // Health may launch the app in the background for a new workout
+        return true
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
@@ -41,6 +47,10 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
         hop(contexts)
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        Task { await HealthSync.shared.refresh() }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
@@ -82,5 +92,6 @@ struct LauncherList: View {
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.black)
+        .task { await HealthSync.shared.requestAccess() }
     }
 }

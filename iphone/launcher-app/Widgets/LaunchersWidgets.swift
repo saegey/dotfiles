@@ -6,6 +6,7 @@ import WidgetKit
 struct LaunchersWidgets: WidgetBundle {
     var body: some Widget {
         LauncherWidget()
+        ActivityWidget()
         MailControl()
     }
 }
