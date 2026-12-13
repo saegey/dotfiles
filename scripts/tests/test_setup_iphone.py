@@ -61,6 +61,25 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(first['PayloadContent'][0]['PayloadType'], 'com.apple.security.root')
         self.assertNotEqual(first['PayloadUUID'], first['PayloadContent'][0]['PayloadUUID'])
 
+    def test_profile_uuids_follow_content(self):
+        def build(url):
+            payload = {'PayloadType': 'com.apple.webClip.managed', 'PayloadIdentifier': 'x.clip', 'URL': url}
+            return setup.finish_profile('x', 'X', 'test', [payload])
+        self.assertEqual(build('a://'), build('a://'))
+        self.assertNotEqual(build('a://')['PayloadUUID'], build('b://')['PayloadUUID'])
+        self.assertNotEqual(build('a://')['PayloadContent'][0]['PayloadUUID'], build('b://')['PayloadContent'][0]['PayloadUUID'])
+
+    def test_launchers_profile_has_a_web_clip_with_an_icon_per_launcher(self):
+        config = {'launchers': [{'id': 'mail', 'text': 'mail', 'label': 'Mail', 'url': 'googlegmail://'}]}
+        with tempfile.TemporaryDirectory() as directory, patch.object(setup, 'render') as render:
+            render.side_effect = lambda *args: Path(args[1]).write_bytes(b'png') if args[0] == 'icon' else ''
+            profile = setup.launchers_profile(config, 'Mono', directory)
+        clip = profile['PayloadContent'][0]
+        self.assertEqual(profile['PayloadIdentifier'], 'dotfiles.iphone.launchers')
+        self.assertEqual((clip['PayloadType'], clip['Label'], clip['URL'], clip['Icon']),
+                         ('com.apple.webClip.managed', 'Mail', 'googlegmail://', b'png'))
+        self.assertEqual(render.call_args.args[6], 4)  # shared columns: at least four
+
     def test_desired_profiles_writes_mobileconfig_files(self):
         with tempfile.TemporaryDirectory() as directory:
             profiles = setup.desired_profiles(directory)
@@ -72,8 +91,10 @@ class ProfileTests(unittest.TestCase):
         installed = {'configurationProfiles': [
             {'identifier': 'dotfiles.iphone.cert.caddy-local-authority-2026', 'displayName': 'x'},
             {'identifier': 'abc', 'displayName': 'Someone else'}]}
-        args = type('Args', (), {'apply': False, 'output': None})()
-        with patch.object(setup, 'device_properties', return_value=installed), \
+        args = type('Args', (), {'apply': False, 'output': None, 'only': ['caddy-local-authority-2026']})()
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(setup, 'STATE', Path(directory) / 'state.json'), \
+                patch.object(setup, 'device_properties', return_value=installed), \
                 patch.object(setup, 'cfgutil') as cfgutil, patch('builtins.print') as output:
             setup.cmd_profiles(args)
         cfgutil.assert_not_called()

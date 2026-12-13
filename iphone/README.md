@@ -11,7 +11,7 @@
 | `status` | Shows the device name, iOS version, supervision and the App Store app count |
 | `capture` | Saves the live layout, apps and profiles to `baseline/captures/<timestamp>/` |
 | `layout [--apply]` | Applies the Dock and pages from `layout.json`. Every other app goes into alphabetical folders on the last page. Apps that aren't installed or are listed in `apps.json` are skipped. After applying, it reads the layout back and saves the previous one |
-| `profiles [--apply]` | Builds a `.mobileconfig` for each certificate in `profiles/certs/`, adds any `profiles/*.mobileconfig`, and sends the missing ones to the phone |
+| `profiles [--apply] [--only NAME…]` | Builds profiles from `profiles/certs/`, `launchers.json` and `fonts.json`, adds any `profiles/*.mobileconfig`, and sends the ones that are missing or changed |
 | `prune [--apply]` | Removes the installed apps listed under `remove` in `apps.json`. This deletes their data |
 | `verify` | Compares the phone with this setup and prints the steps that must be done on the phone |
 
@@ -19,7 +19,13 @@ Web apps that were removed from the Home Screen stay installed, but `layout` doe
 
 ## Profiles
 
-`profiles/certs/*.pem` holds public root certificates for local HTTPS. Each one becomes a root certificate profile with the identifier `dotfiles.iphone.cert.<file name>`, and its UUIDs come from the certificate fingerprint, so rebuilding gives the same profile. After `profiles --apply`, approve each profile in **Settings → General → VPN & Device Management**, then turn on full trust in **Settings → General → About → Certificate Trust Settings**. On an unsupervised iPhone these two steps can't be automated.
+`profiles/certs/*.pem` holds public root certificates for local HTTPS. Each one becomes a root certificate profile with the identifier `dotfiles.iphone.cert.<file name>`, and its UUIDs come from the certificate fingerprint, so rebuilding gives the same profile. An unsupervised iPhone refuses profiles sent over USB, so on one, `profiles --apply` copies them to **iCloud Drive → iPhone Profiles** instead. On the iPhone, open each file from Files, install it in **Settings → General → VPN & Device Management**, and for root certificates turn on full trust in **Settings → General → About → Certificate Trust Settings**. On a supervised iPhone the script installs profiles directly.
+
+`launchers.json` lists text launchers. Each one becomes a web clip in a single "Launchers" profile, with its own label, URL (usually an app's URL scheme, such as `googlegmail://`), and an icon showing its `text`. The icons use the font selected in `fonts/monospace.json` and are rendered by `scripts/setup-iphone-render.swift`. Every icon uses the same font size, fitted to the longest text.
+
+`fonts.json` lists the faces of the selected monospace font to install. These fonts are available to apps that let you choose one, such as Pages and some editors. They don't change the system font or the labels under icons.
+
+The phone reports only each profile's identifier, so the script keeps a hash of what it last sent in `~/.local/state/dotfiles/iphone-profiles.json`. A profile whose content changed is sent again. Use `--only launchers fonts` to limit which profiles are sent, by file name.
 
 A certificate already installed by hand under the same name is reported and left alone. To switch it to the managed copy, remove the old profile in Settings and run `profiles --apply` again. The `mkcert root@fd88f37cd4c4` profile on the phone has no certificate in this folder yet. Add its `rootCA.pem` (from `mkcert -CAROOT` in the environment that created it) to `profiles/certs/` to manage it here.
 
@@ -60,3 +66,9 @@ The local `wallpapers/Dome-light.jpg` and `wallpapers/Dome-dark.jpg` files conta
 Open `shortcuts/Dome Light.shortcut` and `shortcuts/Dome Dark.shortcut` from Files on the iPhone. Choose the same photo wallpaper pair during both imports. Run each once to check that the image and Appearance change and to handle permission prompts. In each shortcut's editor on iPhone, add a Time of Day trigger, choose Sunrise for Dome Light or Sunset for Dome Dark, and enable the automation. For a manual switch, run either shortcut from the Home Screen or Action Button.
 
 `setup.yaml` records the schedules. To rebuild the shortcut files, run `python3 iphone/shortcuts/build-dome.py <output-directory>` and sign each generated file with `shortcuts sign --mode anyone --input <unsigned-file> --output <signed-file>` on the Mac.
+
+## Launchers app
+
+`launcher-app/` is a small iOS app with a text-launcher widget and a Control Center control. Like the web clips, it reads `launchers.json`. A widget can only open its own app, so each widget row opens Launchers with `dotfiles-launchers://open/<id>`, and Launchers immediately opens the launcher's URL. A black launch screen keeps the hop to a brief black blink. Opening a third-party app this way asks for permission once, instead of on every tap as web clips do.
+
+`project.yml` is the XcodeGen spec; the generated `Launchers.xcodeproj` is ignored by Git. Signing values go in `Config/Signing.xcconfig`, which is also ignored by Git (copy `Config/Signing.xcconfig.example`). Xcode needs the Apple ID for that team in **Settings → Accounts**. To build and install on the connected iPhone, run `iphone/launcher-app/install`. Builds signed by a free Personal Team expire after 7 days.

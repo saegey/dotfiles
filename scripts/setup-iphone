@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import ssl
 import subprocess
 import sys
@@ -22,6 +23,13 @@ LAYOUT = ROOT / 'layout.json'
 APPS = ROOT / 'apps.json'
 PROFILES = ROOT / 'profiles'
 CERTS = PROFILES / 'certs'
+FONTS = ROOT / 'fonts.json'
+LAUNCHERS = ROOT / 'launchers.json'
+FONT_CATALOG = ROOT.parent / 'fonts' / 'monospace.json'
+RENDER = Path(__file__).resolve().with_name('setup-iphone-render.swift')
+STATE = Path.home() / '.local/state/dotfiles/iphone-profiles.json'
+# Unsupervised iPhones refuse profiles pushed over USB; they install from Files instead.
+ICLOUD_PROFILES = Path.home() / 'Library/Mobile Documents/com~apple~CloudDocs/iPhone Profiles'
 CAPTURES = ROOT / 'baseline' / 'captures'
 CFGUTIL = '/Applications/Apple Configurator.app/Contents/MacOS/cfgutil'
 PROFILE_PREFIX = 'dotfiles.iphone'
@@ -97,7 +105,7 @@ def layout_icons(layout):
     for page in layout:
         for item in page:
             icons.extend(folder_icons(item) if is_folder(item) else [item])
-    return [icon for icon in icons if icon != BLANK]
+    return [icon for icon in icons if icon not in (BLANK, '')]  # '' is a web clip cfgutil can't name
 
 
 def display_name(icon, names):
@@ -276,12 +284,91 @@ def root_certificate_profile(pem_path):
     }
 
 
+def finish_profile(identifier, name, description, payloads):
+    """Wrap payloads in a profile whose UUIDs follow its content, so an edit gives new UUIDs."""
+    for payload in payloads:
+        payload.setdefault('PayloadVersion', 1)
+    body = {'PayloadType': 'Configuration', 'PayloadVersion': 1, 'PayloadIdentifier': identifier,
+            'PayloadDisplayName': name, 'PayloadDescription': description,
+            'PayloadRemovalDisallowed': False, 'PayloadContent': payloads}
+    digest = hashlib.sha256(plistlib.dumps(body)).hexdigest()
+    for payload in payloads:
+        payload['PayloadUUID'] = str(uuid.uuid5(UUID_NAMESPACE, payload['PayloadIdentifier'] + ':' + digest)).upper()
+    body['PayloadUUID'] = str(uuid.uuid5(UUID_NAMESPACE, identifier + ':' + digest)).upper()
+    return body
+
+
+def selected_font_family():
+    catalog = json.loads(FONT_CATALOG.read_text())
+    return catalog['fonts'][catalog['selected']]['family']
+
+
+def render(*args):
+    result = subprocess.run(['swift', str(RENDER), *map(str, args)], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SystemExit(f'Rendering failed: {result.stderr.strip()}')
+    return result.stdout
+
+
+def font_files(family, faces):
+    """Map each wanted face name to its installed font file."""
+    installed = dict(line.split('\t', 1) for line in render('fonts', family).splitlines() if '\t' in line)
+    missing = [face for face in faces if face not in installed]
+    if missing:
+        raise SystemExit(f'{family}: faces not installed on this Mac: {missing}. Installed: {sorted(installed)}')
+    return {face: Path(installed[face]) for face in faces}
+
+
+def fonts_profile(config, family):
+    faces = font_files(family, config['faces'])
+    payloads = [{'PayloadType': 'com.apple.font',
+                 'PayloadIdentifier': f'{PROFILE_PREFIX}.font.{slug(family)}.{slug(face)}',
+                 'PayloadDisplayName': f'{family} {face}',
+                 'Name': path.name, 'Font': path.read_bytes()} for face, path in faces.items()]
+    return finish_profile(f'{PROFILE_PREFIX}.fonts.{slug(family)}', f'{family} fonts',
+                          f'{", ".join(faces)} from dotfiles fonts/monospace.json.', payloads)
+
+
+def launchers_profile(config, family, icon_dir):
+    """One web clip per launcher, with a rendered text icon. All icons share one font size."""
+    style = config.get('icon', {})
+    launchers = config['launchers']
+    columns = max(4, *(len(launcher['text']) for launcher in launchers))
+    payloads = []
+    for launcher in launchers:
+        icon = Path(icon_dir) / f'{launcher["id"]}.png'
+        render('icon', icon, launcher['text'], family, style.get('face', 'Regular'), style.get('pixels', 400),
+               columns, style.get('background', '#000000'), style.get('foreground', '#FFFFFF'))
+        payloads.append({
+            'PayloadType': 'com.apple.webClip.managed',
+            'PayloadIdentifier': f'{PROFILE_PREFIX}.launcher.{launcher["id"]}',
+            'PayloadDisplayName': launcher['label'],
+            'Label': launcher['label'],
+            'URL': launcher['url'],
+            'Icon': icon.read_bytes(),
+            'Precomposed': True,
+            'FullScreen': False,
+            'IsRemovable': True,
+        })
+    return finish_profile(f'{PROFILE_PREFIX}.launchers', 'Launchers',
+                          'Text launchers from dotfiles iphone/launchers.json.', payloads)
+
+
 def desired_profiles(output_dir):
-    """Write a profile for each certificate; include hand-written .mobileconfig files as they are."""
+    """Build every profile into output_dir. Returns [(path, profile)]."""
+    output_dir = Path(output_dir)
+    built = [(f'{slug(pem.stem)}.mobileconfig', root_certificate_profile(pem)) for pem in sorted(CERTS.glob('*.pem'))]
+    if FONTS.exists() or LAUNCHERS.exists():
+        family = selected_font_family()
+        if FONTS.exists():
+            built.append(('fonts.mobileconfig', fonts_profile(json.loads(FONTS.read_text()), family)))
+        if LAUNCHERS.exists():
+            icons = output_dir / 'icons'
+            icons.mkdir(parents=True, exist_ok=True)
+            built.append(('launchers.mobileconfig', launchers_profile(json.loads(LAUNCHERS.read_text()), family, icons)))
     profiles = []
-    for pem in sorted(CERTS.glob('*.pem')):
-        profile = root_certificate_profile(pem)
-        path = Path(output_dir) / f'{slug(pem.stem)}.mobileconfig'
+    for name, profile in built:
+        path = output_dir / name
         path.write_bytes(plistlib.dumps(profile))
         profiles.append((path, profile))
     for path in sorted(PROFILES.glob('*.mobileconfig')):
@@ -289,26 +376,46 @@ def desired_profiles(output_dir):
     return profiles
 
 
+def load_state():
+    return json.loads(STATE.read_text()) if STATE.exists() else {}
+
+
+def save_state(state):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(state, indent=2, sort_keys=True) + '\n')
+
+
 def cmd_profiles(args):
-    installed = device_properties('configurationProfiles').get('configurationProfiles', [])
+    props = device_properties('configurationProfiles', 'ECID', 'isSupervised')
+    installed = props.get('configurationProfiles', [])
+    device = str(props.get('ECID'))
     by_id = {p['identifier']: p for p in installed}
     by_name = {p.get('displayName'): p for p in installed}
     output = Path(args.output) if args.output else Path(tempfile.mkdtemp(prefix='iphone-profiles-'))
     output.mkdir(parents=True, exist_ok=True)
+    state = load_state()
+    sent = state.setdefault(device, {})
     pending = []
     wanted = desired_profiles(output)
     wanted_ids = {p['PayloadIdentifier'] for _, p in wanted}
     wanted_names = {p.get('PayloadDisplayName') for _, p in wanted}
+    only = set(args.only or [])
     for path, profile in wanted:
         identifier, name = profile['PayloadIdentifier'], profile.get('PayloadDisplayName', path.stem)
-        if identifier in by_id:
+        if only and path.stem not in only:
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if identifier in by_id and sent.get(identifier, digest) == digest:
             print(f'Installed: {name}')
+        elif identifier in by_id:
+            print(f'Changed since last sent: {name} → {path}')
+            pending.append((path, identifier, digest))
         elif name in by_name:
             print(f'Installed by hand: {name} ({by_name[name]["identifier"]}). '
                   'Remove it in Settings to replace it with the managed copy.')
         else:
             print(f'Missing: {name} → {path}')
-            pending.append(path)
+            pending.append((path, identifier, digest))
     for profile in installed:
         if profile['identifier'] not in wanted_ids and profile.get('displayName') not in wanted_names:
             print(f'Not in dotfiles: {profile.get("displayName")} ({profile["identifier"]})')
@@ -317,9 +424,21 @@ def cmd_profiles(args):
     if not args.apply:
         print('Preview only; rerun with --apply.')
         return
-    for path in pending:
-        cfgutil('install-profile', str(path))
-        print(f'Sent {path.name}. On the iPhone, approve it in Settings → General → VPN & Device Management.')
+    supervised = props.get('isSupervised')
+    if not supervised:
+        ICLOUD_PROFILES.mkdir(parents=True, exist_ok=True)
+    for path, identifier, digest in pending:
+        if supervised:
+            cfgutil('install-profile', str(path))
+            print(f'Installed {path.name}.')
+        else:
+            shutil.copy2(path, ICLOUD_PROFILES / path.name)
+            print(f'Copied {path.name} to iCloud Drive → {ICLOUD_PROFILES.name}.')
+        sent[identifier] = digest
+        save_state(state)
+    if not supervised:
+        print('On the iPhone: Files → iCloud Drive → iPhone Profiles, tap each file, then install it in '
+              'Settings → General → VPN & Device Management.')
 
 
 # Capture, status, verify --------------------------------------------------
@@ -351,7 +470,7 @@ def cmd_verify(args):
     for problem in problems:
         print(f'Layout: {problem}')
     print('Layout matches.' if not problems else 'Run setup-iphone layout --apply to fix the layout.')
-    args.apply, args.output = False, None
+    args.apply, args.output, args.only = False, None, None
     cmd_profiles(args)
     print()
     print(CHECKLIST)
@@ -368,6 +487,7 @@ def main(argv=None):
     profiles = commands.add_parser('profiles', help='Install configuration profiles from iphone/profiles')
     profiles.add_argument('--apply', action='store_true')
     profiles.add_argument('--output', help='Directory for the generated .mobileconfig files')
+    profiles.add_argument('--only', nargs='+', metavar='NAME', help='Only these profiles, by file name (e.g. launchers fonts)')
     profiles.set_defaults(run=cmd_profiles)
     prune = commands.add_parser('prune', help='Remove the apps listed in iphone/apps.json')
     prune.add_argument('--apply', action='store_true')

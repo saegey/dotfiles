@@ -1,0 +1,12 @@
+{
+  "icon": {
+    "face": "SemiBold",
+    "background": "#000000",
+    "foreground": "#FFFFFF",
+    "pixels": 400
+  },
+  "launchers": [
+    {"id": "mail", "text": "mail", "label": "Mail", "url": "googlegmail://"},
+    {"id": "browser", "text": "browser", "label": "Browser", "url": "x-safari-https://www.google.com"}
+  ]
+}
