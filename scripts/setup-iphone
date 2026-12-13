@@ -194,6 +194,39 @@ def desired_layout():
     return layout, missing, current
 
 
+def without_icon(layout, icon):
+    """The layout with one icon taken out of pages and folders."""
+    def clean(page):
+        return [
+            [item[0], *[[i for i in folder_page if i != icon] for folder_page in item[1:]]] if is_folder(item) else item
+            for item in page
+            if item != icon
+        ]
+    return [clean(page) for page in layout]
+
+
+UNKNOWN_APP = re.compile(r'unknown app: (\S+)')
+
+
+def set_icon_layout(layout, attempts=10):
+    """Apply a layout, leaving out apps cfgutil rejects as unknown. Returns the apps left out."""
+    skipped = []
+    for _ in range(attempts):
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as handle:
+            json.dump(layout, handle, ensure_ascii=False)
+        result = subprocess.run([CFGUTIL, 'set-icon-layout', handle.name], capture_output=True, text=True)
+        Path(handle.name).unlink(missing_ok=True)
+        if result.returncode == 0:
+            return skipped
+        detail = (result.stderr.strip() or result.stdout.strip())[:2000]
+        unknown = UNKNOWN_APP.search(detail)
+        if not unknown or unknown.group(1) in skipped:
+            raise SystemExit(f'cfgutil set-icon-layout failed:\n{detail}')
+        skipped.append(unknown.group(1))
+        layout = without_icon(layout, unknown.group(1))
+    raise SystemExit(f'cfgutil set-icon-layout kept rejecting apps: {skipped}')
+
+
 def cmd_layout(args):
     layout, missing, current = desired_layout()
     for icon in missing:
@@ -210,9 +243,9 @@ def cmd_layout(args):
         return
     backup = capture_dir() / 'layout.before.json'
     backup.write_text(json.dumps(current, indent=2, ensure_ascii=False) + '\n')
-    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as handle:
-        json.dump(layout, handle, ensure_ascii=False)
-    cfgutil('set-icon-layout', handle.name)
+    for icon in set_icon_layout(layout):
+        print(f'Left out {icon}: cfgutil does not know it (an app installed from Xcode). iOS places it.')
+        layout = without_icon(layout, icon)
     problems = compare_layout(layout, live_layout())
     for problem in problems:
         print(f'  {problem}')
@@ -332,7 +365,9 @@ def fonts_profile(config, family):
 def launchers_profile(config, family, icon_dir):
     """One web clip per launcher, with a rendered text icon. All icons share one font size."""
     style = config.get('icon', {})
-    launchers = config['launchers']
+    launchers = [launcher for launcher in config['launchers'] if launcher.get('webclip')]
+    if not launchers:
+        return None
     columns = max(4, *(len(launcher['text']) for launcher in launchers))
     payloads = []
     for launcher in launchers:
@@ -365,7 +400,9 @@ def desired_profiles(output_dir):
         if LAUNCHERS.exists():
             icons = output_dir / 'icons'
             icons.mkdir(parents=True, exist_ok=True)
-            built.append(('launchers.mobileconfig', launchers_profile(json.loads(LAUNCHERS.read_text()), family, icons)))
+            profile = launchers_profile(json.loads(LAUNCHERS.read_text()), family, icons)
+            if profile:
+                built.append(('launchers.mobileconfig', profile))
     profiles = []
     for name, profile in built:
         path = output_dir / name

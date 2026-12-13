@@ -6,7 +6,27 @@
     "pixels": 400
   },
   "launchers": [
-    {"id": "mail", "text": "mail", "label": "Mail", "url": "googlegmail://"},
-    {"id": "browser", "text": "browser", "label": "Browser", "url": "x-safari-https://www.google.com"}
+    {"id": "browser", "page": "personal", "text": "browser", "label": "Browser", "url": "x-safari-https://www.google.com", "app": "com.apple.mobilesafari", "webclip": true},
+    {"id": "photos", "page": "personal", "text": "photos", "label": "Photos", "url": "photos-redirect://", "app": "com.apple.mobileslideshow"},
+    {"id": "wallet", "page": "personal", "text": "wallet", "label": "Wallet", "url": "shoebox://", "app": "com.apple.Passbook"},
+    {"id": "weather", "page": "personal", "text": "weather", "label": "Weather", "url": "weather://", "app": "com.apple.weather"},
+    {"id": "music", "page": "personal", "text": "music", "label": "Music", "url": "music://", "app": "com.apple.Music"},
+    {"id": "find", "page": "personal", "text": "find", "label": "Find My", "url": "findmy://", "app": "com.apple.findmy"},
+    {"id": "notes", "page": "personal", "text": "notes", "label": "Notes", "url": "mobilenotes://", "app": "com.apple.mobilenotes"},
+    {"id": "todo", "page": "personal", "text": "todo", "label": "Reminders", "url": "x-apple-reminderkit://", "app": "com.apple.reminders"},
+    {"id": "herdr", "page": "personal", "text": "herdr", "label": "herdr", "url": "herdr://", "app": "dev.herdr.herdr"},
+    {"id": "vpn", "page": "personal", "text": "vpn", "label": "Tailscale", "url": "tailscale://", "app": "io.tailscale.ipn.ios"},
+    {"id": "maps", "page": "personal", "text": "maps", "label": "Google Maps", "url": "comgooglemaps://", "app": "com.google.Maps"},
+    {"id": "groovenet", "page": "personal", "text": "groovenet", "label": "GrooveNet", "url": "groovenet://", "app": "groovenet.DJPlaylist-Mobile"},
+    {"id": "groovenet-web", "page": "personal", "text": "groovenet web", "label": "GrooveNet Web", "url": "x-safari-https://groovenet", "app": "com.apple.mobilesafari"},
+
+    {"id": "chat", "page": "work", "text": "chat", "label": "Slack", "url": "slack://", "app": "com.tinyspeck.chatlyio"},
+    {"id": "mail", "page": "work", "text": "mail", "label": "Mail", "url": "googlegmail://", "app": "com.google.Gmail", "webclip": true},
+    {"id": "calendar", "page": "work", "text": "calendar", "label": "Calendar", "url": "calshow://", "app": "com.apple.mobilecal"},
+    {"id": "issues", "page": "work", "text": "issues", "label": "Linear", "url": "linear://", "app": "com.linear.ios"},
+    {"id": "code", "page": "work", "text": "code", "label": "GitHub", "url": "github://", "app": "com.github.stormbreaker.prod"},
+    {"id": "passwords", "page": "work", "text": "passwords", "label": "1Password", "url": "onepassword://", "app": "com.1password.1password"},
+    {"id": "files", "page": "work", "text": "files", "label": "Files", "url": "shareddocuments://", "app": "com.apple.DocumentsApp"},
+    {"id": "shortcuts", "page": "work", "text": "shortcuts", "label": "Shortcuts", "url": "shortcuts://", "app": "com.apple.shortcuts"}
   ]
 }

@@ -1,13 +1,5 @@
 [
-  ["com.apple.mobilephone", "com.apple.MobileSMS", "com.google.Maps", "com.apple.camera"],
-  [
-    "com.apple.mobileslideshow", "com.apple.Passbook", "com.apple.weather",
-    "com.apple.Music", "com.apple.findmy", "com.apple.mobilenotes", "com.apple.reminders",
-    "dev.herdr.herdr", "io.tailscale.ipn.ios", "com.apple.mobilesafari"
-  ],
-  [
-    "com.tinyspeck.chatlyio", "com.google.Gmail", "com.apple.mobilecal", "com.linear.ios",
-    "com.github.stormbreaker.prod", "com.1password.1password", "com.crystalnix.ServerAuditor", "com.apple.DocumentsApp",
-    "com.apple.shortcuts"
-  ]
+  ["com.apple.mobilephone", "com.apple.MobileSMS", "com.apple.mobilesafari", "com.apple.camera"],
+  [],
+  []
 ]

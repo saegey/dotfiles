@@ -21,7 +21,7 @@ Web apps that were removed from the Home Screen stay installed, but `layout` doe
 
 `profiles/certs/*.pem` holds public root certificates for local HTTPS. Each one becomes a root certificate profile with the identifier `dotfiles.iphone.cert.<file name>`, and its UUIDs come from the certificate fingerprint, so rebuilding gives the same profile. An unsupervised iPhone refuses profiles sent over USB, so on one, `profiles --apply` copies them to **iCloud Drive → iPhone Profiles** instead. On the iPhone, open each file from Files, install it in **Settings → General → VPN & Device Management**, and for root certificates turn on full trust in **Settings → General → About → Certificate Trust Settings**. On a supervised iPhone the script installs profiles directly.
 
-`launchers.json` lists text launchers. Each one becomes a web clip in a single "Launchers" profile, with its own label, URL (usually an app's URL scheme, such as `googlegmail://`), and an icon showing its `text`. The icons use the font selected in `fonts/monospace.json` and are rendered by `scripts/setup-iphone-render.swift`. Every icon uses the same font size, fitted to the longest text.
+`launchers.json` lists text launchers for the Launchers app (below). Those marked `"webclip": true` also become web clips in a single "Launchers" profile, with its own label, URL (usually an app's URL scheme, such as `googlegmail://`), and an icon showing its `text`. The icons use the font selected in `fonts/monospace.json` and are rendered by `scripts/setup-iphone-render.swift`. Every icon uses the same font size, fitted to the longest text.
 
 `fonts.json` lists the faces of the selected monospace font to install. These fonts are available to apps that let you choose one, such as Pages and some editors. They don't change the system font or the labels under icons.
 
@@ -66,6 +66,8 @@ The local `wallpapers/Dome-light.jpg` and `wallpapers/Dome-dark.jpg` files conta
 Open `shortcuts/Dome Light.shortcut` and `shortcuts/Dome Dark.shortcut` from Files on the iPhone. Choose the same photo wallpaper pair during both imports. Run each once to check that the image and Appearance change and to handle permission prompts. In each shortcut's editor on iPhone, add a Time of Day trigger, choose Sunrise for Dome Light or Sunset for Dome Dark, and enable the automation. For a manual switch, run either shortcut from the Home Screen or Action Button.
 
 `setup.yaml` records the schedules. To rebuild the shortcut files, run `python3 iphone/shortcuts/build-dome.py <output-directory>` and sign each generated file with `shortcuts sign --mode anyone --input <unsigned-file> --output <signed-file>` on the Mac.
+
+Both shortcuts must update the same Photos wallpaper. The Set Wallpaper step changes the photo inside one chosen wallpaper but doesn't switch to it, so a shortcut set to a hidden wallpaper appears to do nothing. To build a shortcut that targets a known wallpaper, without asking on import, pass `--poster <UUID>[:<name>]`. Get the UUID from a synced shortcut, or from `cfgutil syslog` while running one: it appears in PosterBoard's `CreateAFacePhotos(<UUID>)` lines, and `currentActivePosterForRole` names the one on screen. Poster UUIDs differ on each device.
 
 ## Launchers app
 

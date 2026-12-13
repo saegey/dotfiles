@@ -18,6 +18,17 @@ for d in data["result"]["devices"]:
 [[ -n $device ]] || { echo "No paired iPhone found." >&2; exit 1; }
 
 xcodegen generate --quiet
+# Let the app check each launcher's URL scheme (canOpenURL needs them listed).
+python3 - <<'PY'
+import json, plistlib
+from pathlib import Path
+launchers = json.loads(Path('../launchers.json').read_text())['launchers']
+schemes = sorted({l['url'].split(':', 1)[0] for l in launchers})
+info = Path('App/Info.plist')
+plist = plistlib.loads(info.read_bytes())
+plist['LSApplicationQueriesSchemes'] = schemes
+info.write_bytes(plistlib.dumps(plist))
+PY
 xcodebuild -project Launchers.xcodeproj -scheme Launchers -configuration Debug \
   -destination "id=$device" -derivedDataPath build -allowProvisioningUpdates -quiet build
 xcrun devicectl device install app --device "$device" build/Build/Products/Debug-iphoneos/Launchers.app

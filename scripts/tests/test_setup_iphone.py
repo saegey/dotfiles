@@ -26,6 +26,10 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(layout[:3], [['com.apple.mobilephone'], ['com.a.one'], ['com.b.two']])
         self.assertEqual(layout[3], [['Apps A–Z', ['com.y.apple', 'com.z.zebra']]])
 
+    def test_an_icon_cfgutil_rejects_comes_out_of_pages_and_folders(self):
+        layout = [['a', 'x'], [['Apps', ['b', 'x'], ['c']]], ['x']]
+        self.assertEqual(setup.without_icon(layout, 'x'), [['a'], [['Apps', ['b'], ['c']]], []])
+
     def test_web_apps_use_their_web_clip_id(self):
         names = setup.app_names([
             {'bundleIdentifier': 'com.apple.WebKit.PushBundle.5EE00A6D', 'displayName': 'herdr'},
@@ -70,10 +74,12 @@ class ProfileTests(unittest.TestCase):
         self.assertNotEqual(build('a://')['PayloadContent'][0]['PayloadUUID'], build('b://')['PayloadContent'][0]['PayloadUUID'])
 
     def test_launchers_profile_has_a_web_clip_with_an_icon_per_launcher(self):
-        config = {'launchers': [{'id': 'mail', 'text': 'mail', 'label': 'Mail', 'url': 'googlegmail://'}]}
+        config = {'launchers': [{'id': 'mail', 'text': 'mail', 'label': 'Mail', 'url': 'googlegmail://', 'webclip': True},
+                                {'id': 'chat', 'text': 'chat', 'label': 'Slack', 'url': 'slack://'}]}
         with tempfile.TemporaryDirectory() as directory, patch.object(setup, 'render') as render:
             render.side_effect = lambda *args: Path(args[1]).write_bytes(b'png') if args[0] == 'icon' else ''
             profile = setup.launchers_profile(config, 'Mono', directory)
+        self.assertEqual(len(profile['PayloadContent']), 1)  # only launchers marked webclip
         clip = profile['PayloadContent'][0]
         self.assertEqual(profile['PayloadIdentifier'], 'dotfiles.iphone.launchers')
         self.assertEqual((clip['PayloadType'], clip['Label'], clip['URL'], clip['Icon']),

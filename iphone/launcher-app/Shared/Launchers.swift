@@ -7,6 +7,7 @@ struct Launcher: Codable, Identifiable, Hashable {
     let text: String
     let label: String
     let url: String
+    let page: String?
 }
 
 enum Launchers {

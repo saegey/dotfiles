@@ -60,15 +60,24 @@ struct LauncherList: View {
     private let launchers = Launchers.load()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            ForEach(launchers) { launcher in
-                Button(launcher.text) {
-                    if let url = URL(string: launcher.url) { openURL(url) }
+        // Lists every launcher, greyed out with ✗ when iOS says its URL can't be opened.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                ForEach(launchers) { launcher in
+                    let url = URL(string: launcher.url)
+                    let ok = url.map { UIApplication.shared.canOpenURL($0) } ?? false
+                    Button {
+                        if let url { openURL(url) }
+                    } label: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(launcher.text).font(.launcher(size: 30))
+                            if !ok { Text("✗ \(launcher.url)").font(.launcher(size: 13)) }
+                        }
+                    }
+                    .foregroundStyle(ok ? .white : .gray)
                 }
-                .font(.launcher(size: 34))
-                .foregroundStyle(.white)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
