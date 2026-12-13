@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""Apply the iPhone setup in iphone/ to a USB-connected iPhone with Apple Configurator's cfgutil.
+
+Commands that change the phone preview by default; add --apply to make the change.
+"""
+import argparse
+from datetime import datetime
+import hashlib
+import json
+import math
+from pathlib import Path
+import plistlib
+import re
+import ssl
+import subprocess
+import sys
+import tempfile
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1] / 'iphone'
+LAYOUT = ROOT / 'layout.json'
+APPS = ROOT / 'apps.json'
+PROFILES = ROOT / 'profiles'
+CERTS = PROFILES / 'certs'
+CAPTURES = ROOT / 'baseline' / 'captures'
+CFGUTIL = '/Applications/Apple Configurator.app/Contents/MacOS/cfgutil'
+PROFILE_PREFIX = 'dotfiles.iphone'
+UUID_NAMESPACE = uuid.UUID('6f1c1d4e-3a52-4c51-9d0e-1b7f0e9a2c11')
+BLANK = '/'
+FOLDER_PAGE = 9
+FOLDER_SIZE = 45
+
+CHECKLIST = """Manual steps (no cfgutil or unsupervised profile support):
+  - Settings → Home Screen & App Library → Newly Downloaded Apps: App Library Only
+  - Settings → Focus → Personal → Home Screen → Custom Pages: only the Personal page (page 1)
+  - Settings → Focus → Work → Home Screen → Custom Pages: only the Work page (page 2)
+  - Settings → Focus → each Focus: allowed people and apps
+  - Settings → Notifications: per-app settings and Scheduled Summary
+  - Shortcuts: enable the Sunrise/Sunset automations for Dome Light and Dome Dark
+  - Settings → General → VPN & Device Management: approve any downloaded profiles, then
+    Settings → General → About → Certificate Trust Settings: enable full trust for root CAs"""
+
+
+# Device access ------------------------------------------------------------
+
+def cfgutil(*args, json_output=False):
+    if not Path(CFGUTIL).exists():
+        raise SystemExit(f'cfgutil not found. Install Apple Configurator: {CFGUTIL}')
+    command = [CFGUTIL, *(['--format', 'JSON'] if json_output else []), *args]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if json_output:
+        # cfgutil can exit 1 with complete output and an empty error entry per device.
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            data = None
+        if data and data.get('Type') == 'CommandOutput' and not any(command_errors(data).values()):
+            return result.stdout
+    if result.returncode != 0:
+        detail = (result.stderr.strip() or result.stdout.strip())[:2000]
+        raise SystemExit(f'cfgutil {" ".join(args)} failed:\n{detail}')
+    return result.stdout
+
+
+def command_errors(data):
+    return {**(data.get('Errors') or {}), **(data.get('Output', {}).get('Errors') or {})}
+
+
+def device_properties(*names):
+    data = json.loads(cfgutil('get', *names, json_output=True))
+    devices = {key: value for key, value in data.get('Output', {}).items() if key != 'Errors'}
+    if len(devices) != 1:
+        raise SystemExit(f'Connect exactly one unlocked iPhone (found {len(devices)}).')
+    return next(iter(devices.values()))
+
+
+def live_layout():
+    return json.loads(cfgutil('get-icon-layout'))
+
+
+# Layout -------------------------------------------------------------------
+
+def is_folder(item):
+    return isinstance(item, list)
+
+
+def folder_icons(folder):
+    """Icons in a folder: [name, icon, ...] or [name, [page], [page], ...]."""
+    icons = []
+    for part in folder[1:]:
+        icons.extend(part if isinstance(part, list) else [part])
+    return icons
+
+
+def layout_icons(layout):
+    icons = []
+    for page in layout:
+        for item in page:
+            icons.extend(folder_icons(item) if is_folder(item) else [item])
+    return [icon for icon in icons if icon != BLANK]
+
+
+def display_name(icon, names):
+    if icon in names:
+        return names[icon]
+    if '.' in icon and not icon.startswith('/'):
+        return icon.rsplit('.', 1)[-1]
+    return ''  # web clips sort first
+
+
+def initial(name):
+    first = name[:1].upper()
+    return first if first.isalpha() else '#'
+
+
+def folders_for(icons, names):
+    """Sorted icons split evenly into named folders of up to FOLDER_SIZE, paged by FOLDER_PAGE."""
+    ordered = sorted(icons, key=lambda icon: (display_name(icon, names).casefold(), icon))
+    if not ordered:
+        return []
+    count = math.ceil(len(ordered) / FOLDER_SIZE)
+    size = math.ceil(len(ordered) / count)
+    folders = []
+    for start in range(0, len(ordered), size):
+        chunk = ordered[start:start + size]
+        label = f'Apps {initial(display_name(chunk[0], names))}–{initial(display_name(chunk[-1], names))}'
+        pages = [chunk[i:i + FOLDER_PAGE] for i in range(0, len(chunk), FOLDER_PAGE)]
+        folders.append([label, *pages])
+    return folders
+
+
+def build_layout(planned, available, names, remove=()):
+    """Return (layout, missing): planned pages with every other available icon in folders on a final page."""
+    remove = set(remove)
+    missing = [icon for icon in layout_icons(planned) if icon not in available or icon in remove]
+    pages = [[icon for icon in page if icon in available and icon not in remove] for page in planned]
+    placed = set(layout_icons(pages))
+    rest = [icon for icon in available if icon not in placed and icon not in remove and icon != BLANK]
+    folders = folders_for(rest, names)
+    return pages + ([folders] if folders else []), missing
+
+
+def compare_layout(expected, actual):
+    """Differences that matter: the planned pages must match exactly; every other icon must be present."""
+    problems = []
+    planned = len(expected) - (1 if expected and expected[-1] and all(map(is_folder, expected[-1])) else 0)
+    for index in range(planned):
+        want = [icon for icon in expected[index] if icon != BLANK]
+        got = [icon for icon in (actual[index] if index < len(actual) else []) if icon != BLANK]
+        if want != got:
+            label = 'Dock' if index == 0 else f'Page {index}'
+            problems.append(f'{label}: expected {want}, got {got}')
+    lost = sorted(set(layout_icons(expected)) - set(layout_icons(actual)))
+    if lost:
+        problems.append(f'Missing from Home Screen: {lost}')
+    return problems
+
+
+WEB_APP_PREFIX = 'com.apple.WebKit.PushBundle.'
+
+
+def app_names(apps):
+    """Bundle ID → name. Home Screen web apps are listed by their bare web clip ID, as in the layout."""
+    names = {}
+    for app in apps:
+        bundle = app['bundleIdentifier'].removeprefix(WEB_APP_PREFIX)
+        names[bundle] = app.get('displayName') or app.get('itunesName') or ''
+    return names
+
+
+def device_state():
+    props = device_properties('installedApps', 'isSupervised', 'humanReadableProductVersion', 'name')
+    return props, app_names(props.get('installedApps', []))
+
+
+def desired_layout():
+    props, names = device_state()
+    current = live_layout()
+    # installedApps omits Apple's built-in apps, so take those and web clips from the live layout.
+    # Web apps removed from the Home Screen stay installed; don't bring them back.
+    store_apps = [app['bundleIdentifier'] for app in props.get('installedApps', [])
+                  if not app['bundleIdentifier'].startswith(WEB_APP_PREFIX)]
+    available = list(dict.fromkeys([*layout_icons(current), *store_apps]))
+    plan = json.loads(LAYOUT.read_text())
+    layout, missing = build_layout(plan, available, names, load_apps().get('remove', []))
+    return layout, missing, current
+
+
+def cmd_layout(args):
+    layout, missing, current = desired_layout()
+    for icon in missing:
+        print(f'Skipping {icon}: not installed or listed for removal.')
+    for index, page in enumerate(layout):
+        label = 'Dock' if index == 0 else f'Page {index}'
+        summary = ', '.join(f'{item[0]} ({len(folder_icons(item))})' if is_folder(item) else item for item in page)
+        print(f'{label}: {summary}')
+    if not compare_layout(layout, current):
+        print('The Home Screen already matches.')
+        return
+    if not args.apply:
+        print('Preview only; rerun with --apply.')
+        return
+    backup = capture_dir() / 'layout.before.json'
+    backup.write_text(json.dumps(current, indent=2, ensure_ascii=False) + '\n')
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as handle:
+        json.dump(layout, handle, ensure_ascii=False)
+    cfgutil('set-icon-layout', handle.name)
+    problems = compare_layout(layout, live_layout())
+    for problem in problems:
+        print(f'  {problem}')
+    print(f'Applied {"with differences" if problems else "and verified"}. Previous layout: {backup}')
+
+
+# Apps ---------------------------------------------------------------------
+
+def load_apps():
+    return json.loads(APPS.read_text()) if APPS.exists() else {}
+
+
+def cmd_prune(args):
+    _, names = device_state()
+    targets = [bundle for bundle in load_apps().get('remove', []) if bundle in names]
+    if not targets:
+        print('No apps listed in iphone/apps.json are installed.')
+        return
+    for bundle in targets:
+        print(f'Remove {names[bundle] or bundle} ({bundle})')
+    if not args.apply:
+        print('Preview only; rerun with --apply. Removing an app deletes its data on the phone.')
+        return
+    for bundle in targets:
+        cfgutil('remove-app', bundle)
+        print(f'Removed {bundle}')
+
+
+# Profiles -----------------------------------------------------------------
+
+def slug(text):
+    return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')
+
+
+def certificate_name(der):
+    """The certificate's common name, read with openssl."""
+    result = subprocess.run(['openssl', 'x509', '-inform', 'DER', '-noout', '-subject', '-nameopt', 'multiline'],
+                            input=der, capture_output=True, check=True)
+    for line in result.stdout.decode().splitlines():
+        key, _, value = line.strip().partition('=')
+        if key.strip() == 'commonName':
+            return value.strip()
+    raise ValueError('Certificate has no common name')
+
+
+def root_certificate_profile(pem_path):
+    der = ssl.PEM_cert_to_DER_cert(Path(pem_path).read_text())
+    name = certificate_name(der)
+    identifier = f'{PROFILE_PREFIX}.cert.{slug(Path(pem_path).stem)}'
+    fingerprint = hashlib.sha256(der).hexdigest()
+    payload = {
+        'PayloadType': 'com.apple.security.root',
+        'PayloadVersion': 1,
+        'PayloadIdentifier': identifier + '.payload',
+        'PayloadUUID': str(uuid.uuid5(UUID_NAMESPACE, identifier + '.payload:' + fingerprint)).upper(),
+        'PayloadDisplayName': name,
+        'PayloadCertificateFileName': Path(pem_path).stem + '.cer',
+        'PayloadContent': der,
+    }
+    return {
+        'PayloadType': 'Configuration',
+        'PayloadVersion': 1,
+        'PayloadIdentifier': identifier,
+        'PayloadUUID': str(uuid.uuid5(UUID_NAMESPACE, identifier + ':' + fingerprint)).upper(),
+        'PayloadDisplayName': name,
+        'PayloadDescription': f'Root CA from dotfiles iphone/profiles/certs (SHA-256 {fingerprint[:16]}…).',
+        'PayloadRemovalDisallowed': False,
+        'PayloadContent': [payload],
+    }
+
+
+def desired_profiles(output_dir):
+    """Write a profile for each certificate; include hand-written .mobileconfig files as they are."""
+    profiles = []
+    for pem in sorted(CERTS.glob('*.pem')):
+        profile = root_certificate_profile(pem)
+        path = Path(output_dir) / f'{slug(pem.stem)}.mobileconfig'
+        path.write_bytes(plistlib.dumps(profile))
+        profiles.append((path, profile))
+    for path in sorted(PROFILES.glob('*.mobileconfig')):
+        profiles.append((path, plistlib.loads(path.read_bytes())))
+    return profiles
+
+
+def cmd_profiles(args):
+    installed = device_properties('configurationProfiles').get('configurationProfiles', [])
+    by_id = {p['identifier']: p for p in installed}
+    by_name = {p.get('displayName'): p for p in installed}
+    output = Path(args.output) if args.output else Path(tempfile.mkdtemp(prefix='iphone-profiles-'))
+    output.mkdir(parents=True, exist_ok=True)
+    pending = []
+    wanted = desired_profiles(output)
+    wanted_ids = {p['PayloadIdentifier'] for _, p in wanted}
+    wanted_names = {p.get('PayloadDisplayName') for _, p in wanted}
+    for path, profile in wanted:
+        identifier, name = profile['PayloadIdentifier'], profile.get('PayloadDisplayName', path.stem)
+        if identifier in by_id:
+            print(f'Installed: {name}')
+        elif name in by_name:
+            print(f'Installed by hand: {name} ({by_name[name]["identifier"]}). '
+                  'Remove it in Settings to replace it with the managed copy.')
+        else:
+            print(f'Missing: {name} → {path}')
+            pending.append(path)
+    for profile in installed:
+        if profile['identifier'] not in wanted_ids and profile.get('displayName') not in wanted_names:
+            print(f'Not in dotfiles: {profile.get("displayName")} ({profile["identifier"]})')
+    if not pending:
+        return
+    if not args.apply:
+        print('Preview only; rerun with --apply.')
+        return
+    for path in pending:
+        cfgutil('install-profile', str(path))
+        print(f'Sent {path.name}. On the iPhone, approve it in Settings → General → VPN & Device Management.')
+
+
+# Capture, status, verify --------------------------------------------------
+
+def capture_dir():
+    path = CAPTURES / datetime.now().strftime('%Y%m%d-%H%M%S')
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def cmd_capture(args):
+    path = capture_dir()
+    props = device_properties('installedApps', 'configurationProfiles', 'deviceType',
+                              'humanReadableProductVersion', 'buildVersion', 'isSupervised')
+    (path / 'layout.json').write_text(json.dumps(live_layout(), indent=2, ensure_ascii=False) + '\n')
+    (path / 'device.json').write_text(json.dumps(props, indent=2, ensure_ascii=False) + '\n')
+    print(f'Captured the layout, apps and profiles to {path}')
+
+
+def cmd_status(args):
+    props, names = device_state()
+    print(f'{props.get("name")}: iOS {props.get("humanReadableProductVersion")}, '
+          f'{"supervised" if props.get("isSupervised") else "not supervised"}, {len(names)} App Store apps')
+
+
+def cmd_verify(args):
+    layout, _, current = desired_layout()
+    problems = compare_layout(layout, current)
+    for problem in problems:
+        print(f'Layout: {problem}')
+    print('Layout matches.' if not problems else 'Run setup-iphone layout --apply to fix the layout.')
+    args.apply, args.output = False, None
+    cmd_profiles(args)
+    print()
+    print(CHECKLIST)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('status', help='Show the connected iPhone').set_defaults(run=cmd_status)
+    commands.add_parser('capture', help='Save the current layout, apps and profiles under iphone/baseline/captures').set_defaults(run=cmd_capture)
+    layout = commands.add_parser('layout', help='Apply layout.json, with other apps in folders on a last page')
+    layout.add_argument('--apply', action='store_true')
+    layout.set_defaults(run=cmd_layout)
+    profiles = commands.add_parser('profiles', help='Install configuration profiles from iphone/profiles')
+    profiles.add_argument('--apply', action='store_true')
+    profiles.add_argument('--output', help='Directory for the generated .mobileconfig files')
+    profiles.set_defaults(run=cmd_profiles)
+    prune = commands.add_parser('prune', help='Remove the apps listed in iphone/apps.json')
+    prune.add_argument('--apply', action='store_true')
+    prune.set_defaults(run=cmd_prune)
+    commands.add_parser('verify', help='Compare the phone with the setup and print the manual steps').set_defaults(run=cmd_verify)
+    args = parser.parse_args(argv)
+    if sys.platform != 'darwin':
+        raise SystemExit('This script only supports macOS.')
+    args.run(args)
+
+
+if __name__ == '__main__':
+    main()
