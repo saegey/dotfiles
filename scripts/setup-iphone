@@ -43,8 +43,9 @@ CHECKLIST = """Manual steps (no cfgutil or unsupervised profile support):
   - Settings → Focus → Personal → Home Screen → Custom Pages: only the Personal page (page 1)
   - Settings → Focus → Work → Home Screen → Custom Pages: only the Work page (page 2)
   - Settings → Focus → each Focus: allowed people and apps
-  - Settings → Notifications: per-app settings and Scheduled Summary
+  - Settings → Notifications: badges off for the apps under notifications in iphone/setup.yaml, then Scheduled Summary
   - Shortcuts: enable the Sunrise/Sunset automations for Dome Light and Dome Dark
+  - Control Center: arrange pages and controls as listed under control_center in iphone/setup.yaml
   - Settings → General → VPN & Device Management: approve any downloaded profiles, then
     Settings → General → About → Certificate Trust Settings: enable full trust for root CAs"""
 
