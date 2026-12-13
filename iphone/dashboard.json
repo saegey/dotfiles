@@ -1,0 +1,7 @@
+{
+  "groovenet": {
+    "server": "https://groovenet.home.arpa",
+    "friend_id": 6,
+    "launcher": "groovenet"
+  }
+}

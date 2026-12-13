@@ -7,6 +7,7 @@ struct LaunchersWidgets: WidgetBundle {
     var body: some Widget {
         LauncherWidget()
         ActivityWidget()
+        SpinsWidget()
         MailControl()
     }
 }
