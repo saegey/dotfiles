@@ -13,6 +13,7 @@
     {"id": "weather", "page": "personal", "text": "weather", "label": "Weather", "url": "weather://", "app": "com.apple.weather"},
     {"id": "music", "page": "personal", "text": "music", "label": "Music", "url": "music://", "app": "com.apple.Music"},
     {"id": "find", "page": "personal", "text": "find", "label": "Find My", "url": "findmy://", "app": "com.apple.findmy"},
+    {"id": "chatgpt", "page": "personal", "text": "chatgpt", "label": "ChatGPT", "url": "chatgpt://", "app": "com.openai.chat"},
     {"id": "notes", "page": "personal", "text": "notes", "label": "Notes", "url": "mobilenotes://", "app": "com.apple.mobilenotes"},
     {"id": "todo", "page": "personal", "text": "todo", "label": "Reminders", "url": "x-apple-reminderkit://", "app": "com.apple.reminders"},
     {"id": "herdr", "page": "personal", "text": "herdr", "label": "herdr", "url": "herdr://", "app": "dev.herdr.herdr"},
