@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WidgetKit
 
 /// Whether the app was opened only to pass a widget tap on to another app.
 /// While it is, the app draws nothing but black, matching the launch screen.
@@ -86,6 +87,7 @@ struct LauncherList: View {
                     }
                     .foregroundStyle(ok ? .white : .gray)
                 }
+                HomeAssistantSettings().padding(.top, 20)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -93,5 +95,57 @@ struct LauncherList: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.black)
         .task { await HealthSync.shared.requestAccess() }
+    }
+}
+
+/// Paste a Home Assistant long-lived access token for the Thermostat widget. It goes to the Keychain only.
+struct HomeAssistantSettings: View {
+    @State private var token = ""
+    @State private var status = "checking…"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("HOME ASSISTANT")
+                .font(.launcher(size: 12)).tracking(2.5)
+                .foregroundStyle(.white.opacity(0.45))
+            HStack {
+                SecureField("paste long-lived token", text: $token)
+                    .font(.launcher(size: 15))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("save") { save() }
+                    .font(.launcher(size: 15))
+                    .disabled(token.isEmpty)
+            }
+            Text(status).font(.launcher(size: 13)).foregroundStyle(.white.opacity(0.6))
+        }
+        .foregroundStyle(.white)
+        .task { await check() }
+    }
+
+    private func save() {
+        let status = HomeAssistantToken.save(token.trimmingCharacters(in: .whitespacesAndNewlines))
+        token = ""
+        if status != errSecSuccess {
+            self.status = "couldn't save token (\(status))"
+            return
+        }
+        WidgetCenter.shared.reloadTimelines(ofKind: "Thermostat")
+        Task { await check() }
+    }
+
+    private func check() async {
+        do {
+            let state = try await HomeAssistant().thermostat()
+            status = "connected · " + (state.current.map { "\(ThermostatLine.degrees($0))° inside" } ?? state.mode)
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+}
+
+enum ThermostatLine {
+    static func degrees(_ value: Double) -> String {
+        value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
     }
 }

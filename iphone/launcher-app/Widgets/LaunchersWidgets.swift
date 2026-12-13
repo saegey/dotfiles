@@ -8,6 +8,7 @@ struct LaunchersWidgets: WidgetBundle {
         LauncherWidget()
         ActivityWidget()
         SpinsWidget()
+        ThermostatWidget()
         MailControl()
     }
 }

@@ -25,6 +25,8 @@ targets:
       - Shared
       - path: ../launchers.json
         buildPhase: resources
+      - path: ../dashboard.json
+        buildPhase: resources
     dependencies:
       - target: LaunchersWidgets
     info:
