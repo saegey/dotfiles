@@ -1,0 +1,11 @@
+{
+  "groovenet": {
+    "server": "https://groovenet.home.arpa",
+    "friend_id": 6,
+    "launcher": "groovenet"
+  },
+  "home_assistant": {
+    "server": "https://ha.home.arpa",
+    "thermostat": "climate.main_thermostat"
+  }
+}

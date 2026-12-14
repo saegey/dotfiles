@@ -1,0 +1,71 @@
+# Proposed settings for the app pages in layout.json.
+home_screen:
+  new_apps: app_library_only
+  pages:
+    - personal
+    - work
+
+focus:
+  Personal:
+    home_screen_page: personal
+  Work:
+    home_screen_page: work
+# The shortcut actions can sync or be imported. Enable their triggers on iPhone.
+automations:
+  - shortcut: Dome Light
+    trigger: sunrise
+    appearance: light
+    image: wallpapers/Dome-light.jpg
+  - shortcut: Dome Dark
+    trigger: sunset
+    appearance: dark
+    image: wallpapers/Dome-dark.jpg
+
+# iOS can't set Control Center from code: arrange it by hand in edit mode
+# (long-press an empty area of Control Center). Order is top-left to bottom-right; size is in grid cells.
+control_center:
+  pages:
+    - name: main
+      controls:
+        - {control: Connectivity, size: 2x2}
+        - {control: Now Playing, size: 2x2}
+        - {control: Focus, size: 2x1}       # switches the Personal/Work Home Screen pages
+        - {control: Brightness, size: 1x2}
+        - {control: Volume, size: 1x2}
+        - Orientation Lock
+        - Silent Mode
+        - Flashlight
+        - Timer
+        - Dark Mode                         # sunrise/sunset shortcuts switch it; this is for overrides
+        - Low Power Mode
+        - Camera
+        - Screen Recording
+    - name: home
+      controls:
+        - {control: Mail, app: Launchers}   # opens Gmail through Launchers
+        # Planned Launchers controls backed by Home Assistant: espresso, thermostat preset,
+        # 2nd floor scenes, garage door.
+  remove:
+    - Lounge Ceiling Light                  # Apple Home tile, no response
+    - Lounge Bathroom                       # Apple Home tile, no response
+    - Silent Mode (second copy)
+    - Screen Mirroring
+    - unused pages (Favorites, Music, Home, Connectivity) unless used
+
+# iOS can't set notifications from code on an unsupervised iPhone: set them in
+# Settings > Notifications > [app]. Badges off keeps the Home Screen and Dock free of red counts;
+# banners and sounds stay on unless listed otherwise.
+notifications:
+  badges_off:
+    - Phone
+    - Messages
+    - Gmail
+    - Slack
+    - every app in the Home Screen folders (Settings > Notifications, one by one)
+  keep_banners:
+    - Phone
+    - Messages
+    - Gmail
+    - Slack
+    - Calendar
+    - Wallet

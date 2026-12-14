@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build the Launchers app and install it on the connected iPhone.
+# Needs Config/Signing.xcconfig (see Signing.xcconfig.example) and the Apple ID for that team in Xcode → Settings → Accounts.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+[[ -f Config/Signing.xcconfig ]] || { echo "Missing Config/Signing.xcconfig; copy Config/Signing.xcconfig.example." >&2; exit 1; }
+
+device=${IPHONE_UDID:-$(xcrun devicectl list devices --json-output /dev/stdout 2>/dev/null | python3 -c '
+import json, sys
+text = sys.stdin.read()
+data = json.loads(text[text.index("{"):])
+for d in data["result"]["devices"]:
+    hw = d.get("hardwareProperties", {})
+    if hw.get("platform") == "iOS" and hw.get("reality") == "physical" and d.get("connectionProperties", {}).get("pairingState") == "paired":
+        print(hw["udid"]); break
+')}
+[[ -n $device ]] || { echo "No paired iPhone found." >&2; exit 1; }
+
+xcodegen generate --quiet
+# Let the app check each launcher's URL scheme (canOpenURL needs them listed).
+python3 - <<'PY'
+import json, plistlib
+from pathlib import Path
+launchers = json.loads(Path('../launchers.json').read_text())['launchers']
+schemes = sorted({l['url'].split(':', 1)[0] for l in launchers})
+info = Path('App/Info.plist')
+plist = plistlib.loads(info.read_bytes())
+plist['LSApplicationQueriesSchemes'] = schemes
+info.write_bytes(plistlib.dumps(plist))
+PY
+xcodebuild -project Launchers.xcodeproj -scheme Launchers -configuration Debug \
+  -destination "id=$device" -derivedDataPath build -allowProvisioningUpdates -quiet build
+xcrun devicectl device install app --device "$device" build/Build/Products/Debug-iphoneos/Launchers.app
+echo "Installed Launchers. Add its widgets from the Home Screen editor; the control is under Control Center → Add a Control."

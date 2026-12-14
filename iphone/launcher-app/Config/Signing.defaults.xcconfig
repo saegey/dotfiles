@@ -1,0 +1,8 @@
+// Public defaults. Keep personal Apple signing values in Signing.xcconfig (ignored by Git):
+// copy Signing.xcconfig.example to Signing.xcconfig and fill in your team and identifiers.
+APP_BUNDLE_IDENTIFIER = com.example.dotfilesLaunchers
+APP_WIDGET_BUNDLE_IDENTIFIER = $(APP_BUNDLE_IDENTIFIER).widgets
+APP_GROUP_IDENTIFIER = group.$(APP_BUNDLE_IDENTIFIER)
+APPLE_DEVELOPMENT_TEAM =
+
+#include? "Signing.xcconfig"

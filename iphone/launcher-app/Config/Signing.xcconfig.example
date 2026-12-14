@@ -1,0 +1,5 @@
+// Copy to Signing.xcconfig and replace with values from your Apple account.
+APP_BUNDLE_IDENTIFIER = com.example.dotfilesLaunchers
+APP_WIDGET_BUNDLE_IDENTIFIER = $(APP_BUNDLE_IDENTIFIER).widgets
+APP_GROUP_IDENTIFIER = group.$(APP_BUNDLE_IDENTIFIER)
+APPLE_DEVELOPMENT_TEAM = ABCDE12345
