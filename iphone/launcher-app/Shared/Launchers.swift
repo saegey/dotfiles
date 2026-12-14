@@ -29,6 +29,20 @@ enum Launchers {
     static func appLink(for id: String) -> URL {
         URL(string: "dotfiles-launchers://open/\(id)")!
     }
+
+    /// The same hop for a dashboard widget: opens the `link` of that section of dashboard.json.
+    static func dashboardLink(for section: String) -> URL {
+        URL(string: "dotfiles-launchers://dashboard/\(section)")!
+    }
+
+    /// The `link` of a section of the bundled dashboard.json, such as groovenet.
+    static func dashboardURL(for section: String) -> URL? {
+        guard let file = Bundle.main.url(forResource: "dashboard", withExtension: "json"),
+              let data = try? Data(contentsOf: file),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let link = (json[section] as? [String: Any])?["link"] as? String else { return nil }
+        return URL(string: link)
+    }
 }
 
 /// The monospace font installed by the fonts profile, or the system monospace font without it.

@@ -5,10 +5,9 @@ import WidgetKit
 struct GroovenetConfig: Decodable {
     let server: URL
     let friendID: Int
-    let launcher: String
 
     enum CodingKeys: String, CodingKey {
-        case server, launcher
+        case server
         case friendID = "friend_id"
     }
 
@@ -92,7 +91,7 @@ struct SpinsWidget: Widget {
         StaticConfiguration(kind: "Spins", provider: SpinsProvider()) { entry in
             SpinsView(entry: entry)
                 .containerBackground(.black, for: .widget)
-                .widgetURL(GroovenetConfig.load().map { Launchers.appLink(for: $0.launcher) })
+                .widgetURL(Launchers.dashboardLink(for: "groovenet"))
         }
         .configurationDisplayName("Spins")
         .description("GrooveNet spins this month, compared with last month.")
