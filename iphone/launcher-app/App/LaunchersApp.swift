@@ -59,8 +59,14 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     }
 
     private func hop(_ contexts: Set<UIOpenURLContext>) {
-        guard let url = contexts.first?.url, url.scheme == "dotfiles-launchers", url.host == "open",
-              let target = Launchers.url(for: url.lastPathComponent) else { return }
+        guard let url = contexts.first?.url, url.scheme == "dotfiles-launchers" else { return }
+        let target: URL?
+        switch url.host {
+        case "open": target = Launchers.url(for: url.lastPathComponent)
+        case "dashboard": target = Launchers.dashboardURL(for: url.lastPathComponent)
+        default: target = nil
+        }
+        guard let target else { return }
         Hop.shared.active = true
         UIApplication.shared.open(target)
     }
