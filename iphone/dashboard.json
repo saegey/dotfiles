@@ -2,7 +2,7 @@
   "groovenet": {
     "server": "https://groovenet.home.arpa",
     "friend_id": 6,
-    "launcher": "groovenet"
+    "link": "groovenet://spins"
   },
   "home_assistant": {
     "server": "https://ha.home.arpa",
