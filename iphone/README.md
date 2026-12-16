@@ -53,9 +53,9 @@ Check that each export completed successfully before using it. Record the iOS ve
 
 After applying a proposed layout, read it back and compare app positions with `layout.json`. Configurator can have trouble reading layouts with widgets, and iOS may reflow pages when applying an icon layout.
 
-## Link Home Screen pages to Focus
+## Link launchers to Focus
 
-The Home Screen icon layout can be applied from the Mac, but Apple Configurator does not expose Focus page assignments. On the iPhone, open **Settings → Focus → Personal → Home Screen**, enable **Custom Pages** if shown, and select only the Personal page. Repeat under **Settings → Focus → Work → Home Screen**, selecting only the Work page. Tap **Done** to save each choice. The `setup.yaml` mapping is the source for these choices. Apple documents choosing a customized Home Screen page for a Focus in [Set up a Focus on iPhone](https://support.apple.com/en-ae/guide/iphone/iphd6288a67f/27/ios/27).
+Launcher widgets follow the Focus, so one Home Screen page serves both. Edit each launcher widget and set **Page** to **Follow Focus**. Then, on the iPhone, open **Settings → Focus → Work → Focus Filters → Add Filter → Launchers** and choose **Work**; do the same under the Personal Focus with **Personal**. When the Focus changes, iOS redraws the widgets, and each one asks iOS which page the active Launchers Focus filter names. iOS does not reliably run the filter itself in the app, so the widgets do not rely on it. With no Focus on, they show Personal. Opening Launchers shows the page, when the filter last ran, and the filter iOS reports as active. iOS can't set Focus filters from code, so `setup.yaml` records the choices.
 
 On this iPhone, applying only the Dock and the two main pages caused iOS to append the remaining icons to Work and add pages. The applied file is `baseline/layout.with-other-apps.json`. It keeps the Dock and the first two pages from `layout.json` and puts the other icons into folders on page three. `baseline/layout.applied.json` is the device readback. Configurator may report `/` for a blank slot.
 

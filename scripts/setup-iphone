@@ -40,8 +40,9 @@ FOLDER_SIZE = 45
 
 CHECKLIST = """Manual steps (no cfgutil or unsupervised profile support):
   - Settings → Home Screen & App Library → Newly Downloaded Apps: App Library Only
-  - Settings → Focus → Personal → Home Screen → Custom Pages: only the Personal page (page 1)
-  - Settings → Focus → Work → Home Screen → Custom Pages: only the Work page (page 2)
+  - Settings → Focus → Personal → Focus Filters → Launchers: Personal
+  - Settings → Focus → Work → Focus Filters → Launchers: Work
+  - Launcher widgets: Page set to Follow Focus
   - Settings → Focus → each Focus: allowed people and apps
   - Settings → Notifications: badges off for the apps under notifications in iphone/setup.yaml, then Scheduled Summary
   - Shortcuts: enable the Sunrise/Sunset automations for Dome Light and Dome Dark

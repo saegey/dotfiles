@@ -14,12 +14,19 @@ struct LaunchersWidgets: WidgetBundle {
 }
 
 enum LauncherPage: String, AppEnum {
-    case all, personal, work
+    case all, personal, work, focus
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Page"
     static var caseDisplayRepresentations: [LauncherPage: DisplayRepresentation] = [
-        .all: "All", .personal: "Personal", .work: "Work",
+        .all: "All", .personal: "Personal", .work: "Work", .focus: "Follow Focus",
     ]
+
+    /// Follow Focus becomes the page the active Focus filter names, or the last one saved.
+    func resolved() async -> LauncherPage {
+        guard self == .focus else { return self }
+        let page = (try? await LaunchersFocusFilter.current)?.page ?? FocusPage.current
+        return page == .work ? .work : .personal
+    }
 }
 
 /// Which part of a page's list a widget shows. A Large widget (4 icon rows) stacked on a Medium one
@@ -61,11 +68,11 @@ struct LauncherEntry: TimelineEntry {
 struct LauncherProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> LauncherEntry { entry(.all, .whole) }
     func snapshot(for configuration: LauncherWidgetIntent, in context: Context) async -> LauncherEntry {
-        entry(configuration.page, configuration.section)
+        entry(await configuration.page.resolved(), configuration.section)
     }
     func timeline(for configuration: LauncherWidgetIntent, in context: Context) async -> Timeline<LauncherEntry> {
-        // Contents only change with a new build.
-        Timeline(entries: [entry(configuration.page, configuration.section)], policy: .never)
+        // Contents change with a new build, or when the Focus filter reloads the widget.
+        Timeline(entries: [entry(await configuration.page.resolved(), configuration.section)], policy: .never)
     }
     private func entry(_ page: LauncherPage, _ section: LauncherSection) -> LauncherEntry {
         let launchers = Launchers.load().filter { page == .all || $0.page == page.rawValue }
