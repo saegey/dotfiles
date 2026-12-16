@@ -94,6 +94,7 @@ struct LauncherList: View {
                     .foregroundStyle(ok ? .white : .gray)
                 }
                 HomeAssistantSettings().padding(.top, 20)
+                FocusStatus()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

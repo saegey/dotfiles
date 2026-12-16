@@ -21,10 +21,11 @@ enum LauncherPage: String, AppEnum {
         .all: "All", .personal: "Personal", .work: "Work", .focus: "Follow Focus",
     ]
 
-    /// Follow Focus becomes the page the Focus filter last saved.
-    var resolved: LauncherPage {
+    /// Follow Focus becomes the page the active Focus filter names, or the last one saved.
+    func resolved() async -> LauncherPage {
         guard self == .focus else { return self }
-        return FocusPage.current == .work ? .work : .personal
+        let page = (try? await LaunchersFocusFilter.current)?.page ?? FocusPage.current
+        return page == .work ? .work : .personal
     }
 }
 
@@ -67,14 +68,13 @@ struct LauncherEntry: TimelineEntry {
 struct LauncherProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> LauncherEntry { entry(.all, .whole) }
     func snapshot(for configuration: LauncherWidgetIntent, in context: Context) async -> LauncherEntry {
-        entry(configuration.page, configuration.section)
+        entry(await configuration.page.resolved(), configuration.section)
     }
     func timeline(for configuration: LauncherWidgetIntent, in context: Context) async -> Timeline<LauncherEntry> {
         // Contents change with a new build, or when the Focus filter reloads the widget.
-        Timeline(entries: [entry(configuration.page, configuration.section)], policy: .never)
+        Timeline(entries: [entry(await configuration.page.resolved(), configuration.section)], policy: .never)
     }
-    private func entry(_ configured: LauncherPage, _ section: LauncherSection) -> LauncherEntry {
-        let page = configured.resolved
+    private func entry(_ page: LauncherPage, _ section: LauncherSection) -> LauncherEntry {
         let launchers = Launchers.load().filter { page == .all || $0.page == page.rawValue }
         let heading = page == .all || section == .bottom ? nil : page.rawValue.uppercased()
         return LauncherEntry(date: .now, launchers: section.slice(launchers), heading: heading)
