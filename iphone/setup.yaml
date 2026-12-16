@@ -5,11 +5,13 @@ home_screen:
     - personal
     - work
 
+# Set by hand: Settings > Focus > [Focus] > Focus Filters > Launchers. Launcher widgets set to
+# Follow Focus show this page; with no Focus on they show personal.
 focus:
   Personal:
-    home_screen_page: personal
+    launchers_page: personal
   Work:
-    home_screen_page: work
+    launchers_page: work
 # The shortcut actions can sync or be imported. Enable their triggers on iPhone.
 automations:
   - shortcut: Dome Light
@@ -29,7 +31,7 @@ control_center:
       controls:
         - {control: Connectivity, size: 2x2}
         - {control: Now Playing, size: 2x2}
-        - {control: Focus, size: 2x1}       # switches the Personal/Work Home Screen pages
+        - {control: Focus, size: 2x1}       # switches the launcher widgets between Personal and Work
         - {control: Brightness, size: 1x2}
         - {control: Volume, size: 1x2}
         - Orientation Lock
