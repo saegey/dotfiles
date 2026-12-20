@@ -8,10 +8,16 @@ home_screen:
 # Set by hand: Settings > Focus > [Focus] > Focus Filters > Launchers. Launcher widgets set to
 # Follow Focus show this page; with no Focus on they show personal.
 focus:
+  share_across_devices: true
   Personal:
     launchers_page: personal
   Work:
     launchers_page: work
+    lock_screen: null # Selecting a linked Lock Screen also activates its Focus.
+    schedule:
+      days: [Monday, Tuesday, Wednesday, Thursday, Friday]
+      start: '09:00'
+      end: '17:00'
 # The shortcut actions can sync or be imported. Enable their triggers on iPhone.
 automations:
   - shortcut: Dome Light

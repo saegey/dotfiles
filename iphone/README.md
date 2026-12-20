@@ -57,6 +57,8 @@ After applying a proposed layout, read it back and compare app positions with `l
 
 Launcher widgets follow the Focus, so one Home Screen page serves both. Edit each launcher widget and set **Page** to **Follow Focus**. Then, on the iPhone, open **Settings → Focus → Work → Focus Filters → Add Filter → Launchers** and choose **Work**; do the same under the Personal Focus with **Personal**. When the Focus changes, iOS redraws the widgets, and each one asks iOS which page the active Launchers Focus filter names. iOS does not reliably run the filter itself in the app, so the widgets do not rely on it. With no Focus on, they show Personal. Opening Launchers shows the page, when the filter last ran, and the filter iOS reports as active. iOS can't set Focus filters from code, so `setup.yaml` records the choices.
 
+Under **Settings → Focus → Work → Customize Screens**, leave the Lock Screen unlinked. If a preview is assigned, tap the minus on the left preview to unlink it. Selecting a linked Lock Screen activates its Focus, including outside the configured schedule. Under **Set a Schedule**, enable **9:00 a.m.–5:00 p.m., Monday–Friday**. Enable **Share Across Devices** in Focus settings and verify that the same Work schedule appears in **System Settings → Focus → Work** on the Mac mini and work MacBook signed in to the same Apple Account. `scripts/setup-iphone verify` prints these manual checks. [Apple’s Lock Screen and Focus guide](https://support.apple.com/guide/iphone/create-a-custom-iphone-lock-screen-iph4d0e6c351/ios)
+
 On this iPhone, applying only the Dock and the two main pages caused iOS to append the remaining icons to Work and add pages. The applied file is `baseline/layout.with-other-apps.json`. It keeps the Dock and the first two pages from `layout.json` and puts the other icons into folders on page three. `baseline/layout.applied.json` is the device readback. Configurator may report `/` for a blank slot.
 
 ## Dome wallpaper
@@ -72,6 +74,8 @@ Both shortcuts must update the same Photos wallpaper. The Set Wallpaper step cha
 ## Launchers app
 
 `launcher-app/` is a small iOS app with a text-launcher widget and a Control Center control. Like the web clips, it reads `launchers.json`. A widget can only open its own app, so each widget row opens Launchers with `dotfiles-launchers://open/<id>`, and Launchers immediately opens the launcher's URL. A black launch screen keeps the hop to a brief black blink. Opening a third-party app this way asks for permission once, instead of on every tap as web clips do.
+
+The **GrooveNet Web** row runs a shortcut named **GrooveNet Web Test**. Create it in Shortcuts with one **Open URLs** action set to `webapp://groovenet.home.arpa/` and keep the original GrooveNet web app installed from Safari. Run the shortcut directly on the iPhone to check that it opens GrooveNet before testing the launcher.
 
 `project.yml` is the XcodeGen spec; the generated `Launchers.xcodeproj` is ignored by Git. Signing values go in `Config/Signing.xcconfig`, which is also ignored by Git (copy `Config/Signing.xcconfig.example`). Xcode needs the Apple ID for that team in **Settings → Accounts**. To build and install on the connected iPhone, run `iphone/launcher-app/install`. Builds signed by a free Personal Team expire after 7 days.
 
