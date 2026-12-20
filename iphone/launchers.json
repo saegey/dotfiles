@@ -6,7 +6,7 @@
     "pixels": 400
   },
   "launchers": [
-    {"id": "browser", "page": "personal", "text": "browser", "label": "Browser", "url": "x-safari-https://www.google.com", "app": "com.apple.mobilesafari", "webclip": true},
+    {"id": "home-assistant", "page": "personal", "text": "home assistant", "label": "Home Assistant", "url": "homeassistant://", "app": "io.robbie.HomeAssistant"},
     {"id": "photos", "page": "personal", "text": "photos", "label": "Photos", "url": "photos-redirect://", "app": "com.apple.mobileslideshow"},
     {"id": "wallet", "page": "personal", "text": "wallet", "label": "Wallet", "url": "shoebox://", "app": "com.apple.Passbook"},
     {"id": "money", "page": "personal", "text": "money", "label": "Wealthfront", "url": "wealthfront://", "app": "com.wealthfront.Wealthfront"},
@@ -16,10 +16,8 @@
     {"id": "chatgpt", "page": "personal", "text": "chatgpt", "label": "ChatGPT", "url": "chatgpt://", "app": "com.openai.chat"},
     {"id": "notes", "page": "personal", "text": "notes", "label": "Notes", "url": "mobilenotes://", "app": "com.apple.mobilenotes"},
     {"id": "todo", "page": "personal", "text": "todo", "label": "Reminders", "url": "x-apple-reminderkit://", "app": "com.apple.reminders"},
-    {"id": "herdr", "page": "personal", "text": "herdr", "label": "herdr", "url": "herdr://", "app": "dev.herdr.herdr"},
-    {"id": "maps", "page": "personal", "text": "maps", "label": "Google Maps", "url": "comgooglemaps://", "app": "com.google.Maps"},
     {"id": "groovenet", "page": "personal", "text": "groovenet", "label": "GrooveNet", "url": "groovenet://", "app": "groovenet.DJPlaylist-Mobile"},
-    {"id": "groovenet-web", "page": "personal", "text": "groovenet web", "label": "GrooveNet Web", "url": "x-safari-https://groovenet", "app": "com.apple.mobilesafari"},
+    {"id": "groovenet-web", "page": "personal", "text": "groovenet web", "label": "GrooveNet Web", "url": "shortcuts://run-shortcut?name=GrooveNet%20Web%20Test"},
 
     {"id": "chat", "page": "work", "text": "chat", "label": "Slack", "url": "slack://", "app": "com.tinyspeck.chatlyio"},
     {"id": "mail", "page": "work", "text": "mail", "label": "Mail", "url": "googlegmail://", "app": "com.google.Gmail", "webclip": true},

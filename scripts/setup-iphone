@@ -43,6 +43,10 @@ CHECKLIST = """Manual steps (no cfgutil or unsupervised profile support):
   - Settings → Focus → Personal → Focus Filters → Launchers: Personal
   - Settings → Focus → Work → Focus Filters → Launchers: Work
   - Launcher widgets: Page set to Follow Focus
+  - Settings → Focus → Personal → Options: turn off Dim Lock Screen
+  - Settings → Focus → Work → Customize Screens: leave the Lock Screen unlinked
+  - Settings → Focus → Work → Set a Schedule: enable 9:00 a.m.–5:00 p.m., Monday–Friday
+  - Settings → Focus: enable Share Across Devices and verify the Work schedule on both Macs
   - Settings → Focus → each Focus: allowed people and apps
   - Settings → Notifications: badges off for the apps under notifications in iphone/setup.yaml, then Scheduled Summary
   - Shortcuts: enable the Sunrise/Sunset automations for Dome Light and Dome Dark
