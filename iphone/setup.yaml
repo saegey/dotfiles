@@ -11,6 +11,7 @@ focus:
   share_across_devices: true
   Personal:
     launchers_page: personal
+    dim_lock_screen: false
   Work:
     launchers_page: work
     lock_screen: null # Selecting a linked Lock Screen also activates its Focus.
