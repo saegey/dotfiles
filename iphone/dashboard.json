@@ -6,6 +6,10 @@
   },
   "home_assistant": {
     "server": "https://ha.home.arpa",
-    "thermostat": "climate.main_thermostat"
+    "thermostat": "climate.main_thermostat",
+    "weigh_in": {
+      "weight": "sensor.body_36_user_1_weight",
+      "timestamp": "sensor.body_36_user_1_last_weigh_in"
+    }
   }
 }

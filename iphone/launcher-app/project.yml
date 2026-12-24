@@ -41,6 +41,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLSchemes: [dotfiles-launchers]
         NSHealthShareUsageDescription: Launchers reads your running and cycling workouts to show weekly and monthly distance in its Activity widget.
+        NSHealthUpdateUsageDescription: Launchers saves your latest Home Assistant scale reading to Apple Health when you run the weigh-in sync.
         AppGroup: $(APP_GROUP_IDENTIFIER)
     entitlements:
       path: App/Launchers.entitlements

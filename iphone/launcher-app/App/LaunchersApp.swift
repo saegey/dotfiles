@@ -60,6 +60,10 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
     private func hop(_ contexts: Set<UIOpenURLContext>) {
         guard let url = contexts.first?.url, url.scheme == "dotfiles-launchers" else { return }
+        if url == Launchers.weightHealthLink {
+            openWeightInHealth()
+            return
+        }
         let target: URL?
         switch url.host {
         case "open": target = Launchers.url(for: url.lastPathComponent)
@@ -69,6 +73,17 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         guard let target else { return }
         Hop.shared.active = true
         UIApplication.shared.open(target)
+    }
+
+    private func openWeightInHealth() {
+        let weight = URL(string: "x-apple-health://SampleType/HKQuantityTypeIdentifierBodyMass")!
+        let health = URL(string: "x-apple-health://")!
+        Hop.shared.active = true
+        Task { @MainActor in
+            if await UIApplication.shared.open(weight) { return }
+            if await UIApplication.shared.open(health) { return }
+            Hop.shared.active = false
+        }
     }
 }
 
@@ -105,10 +120,12 @@ struct LauncherList: View {
     }
 }
 
-/// Paste a Home Assistant long-lived access token for the Thermostat widget. It goes to the Keychain only.
+/// Paste a Home Assistant long-lived access token for its widgets. It goes to the Keychain only.
 struct HomeAssistantSettings: View {
     @State private var token = ""
     @State private var status = "checking…"
+    @State private var weightSyncStatus: String?
+    @State private var syncingWeight = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -125,6 +142,26 @@ struct HomeAssistantSettings: View {
                     .disabled(token.isEmpty)
             }
             Text(status).font(.launcher(size: 13)).foregroundStyle(.white.opacity(0.6))
+            if HomeAssistantConfig.load()?.weighIn != nil {
+                Button("Sync latest weight to Apple Health") {
+                    syncingWeight = true
+                    Task {
+                        defer { syncingWeight = false }
+                        do {
+                            try await WeightHealthSync.shared.requestAccess()
+                            try await WeightHealthSync.shared.saveLatest()
+                            weightSyncStatus = "Latest weigh-in synced"
+                        } catch {
+                            weightSyncStatus = error.localizedDescription
+                        }
+                    }
+                }
+                .font(.launcher(size: 15))
+                .disabled(syncingWeight)
+                if let weightSyncStatus {
+                    Text(weightSyncStatus).font(.launcher(size: 13)).foregroundStyle(.white.opacity(0.6))
+                }
+            }
         }
         .foregroundStyle(.white)
         .task { await check() }
@@ -138,6 +175,7 @@ struct HomeAssistantSettings: View {
             return
         }
         WidgetCenter.shared.reloadTimelines(ofKind: "Thermostat")
+        WidgetCenter.shared.reloadTimelines(ofKind: "WeighIn")
         Task { await check() }
     }
 
