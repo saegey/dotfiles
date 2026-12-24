@@ -3,8 +3,19 @@ import Security
 
 /// Which Home Assistant to talk to, from the bundled iphone/dashboard.json.
 struct HomeAssistantConfig: Decodable {
+    struct WeighIn: Decodable {
+        let weight: String
+        let timestamp: String
+    }
+
     let server: URL
     let thermostat: String
+    let weighIn: WeighIn?
+
+    enum CodingKeys: String, CodingKey {
+        case server, thermostat
+        case weighIn = "weigh_in"
+    }
 
     static func load() -> HomeAssistantConfig? {
         struct File: Decodable {
@@ -66,8 +77,32 @@ struct ThermostatState: Codable, Equatable {
     var max: Double?
 }
 
+struct WeighInReading {
+    let weight: Double
+    let unit: String?
+    let recordedAt: Date?
+}
+
+private struct HomeAssistantSensor: Decodable {
+    struct Attributes: Decodable {
+        let unitOfMeasurement: String?
+
+        enum CodingKeys: String, CodingKey {
+            case unitOfMeasurement = "unit_of_measurement"
+        }
+    }
+
+    let state: String
+    let attributes: Attributes
+
+    var timestamp: Date? {
+        let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        return (try? fractional.parse(state)) ?? (try? Date.ISO8601FormatStyle().parse(state))
+    }
+}
+
 enum HomeAssistantError: LocalizedError {
-    case notConfigured, noToken, status(Int), unexpected
+    case notConfigured, noToken, status(Int), unexpected, noWeighInSensors, noWeightReading
 
     var errorDescription: String? {
         switch self {
@@ -76,11 +111,13 @@ enum HomeAssistantError: LocalizedError {
         case .status(401): "token rejected"
         case let .status(code): "HTTP \(code)"
         case .unexpected: "unexpected reply"
+        case .noWeighInSensors: "Weigh-in sensors not configured"
+        case .noWeightReading: "No weight reading available"
         }
     }
 }
 
-/// Just enough of the Home Assistant REST API for the thermostat widget.
+/// Home Assistant REST API calls used by the widgets.
 struct HomeAssistant {
     let config: HomeAssistantConfig
     private let token: String
@@ -114,6 +151,23 @@ struct HomeAssistant {
 
     func call(_ domain: String, _ service: String, _ body: [String: Any]) async throws {
         _ = try await send("api/services/\(domain)/\(service)", body: body)
+    }
+
+    func weighIn() async throws -> WeighInReading {
+        guard let entities = config.weighIn else { throw HomeAssistantError.noWeighInSensors }
+        async let weightSensor = sensor(entities.weight)
+        async let timestampSensor = sensor(entities.timestamp)
+        let reading = try await weightSensor
+        guard let weight = Double(reading.state), weight.isFinite, weight > 0 else {
+            throw HomeAssistantError.noWeightReading
+        }
+        return WeighInReading(weight: weight, unit: reading.attributes.unitOfMeasurement,
+                              recordedAt: (try? await timestampSensor)?.timestamp)
+    }
+
+    private func sensor(_ entity: String) async throws -> HomeAssistantSensor {
+        let data = try await send("api/states/\(entity)")
+        return try JSONDecoder().decode(HomeAssistantSensor.self, from: data)
     }
 
     /// Reads the thermostat until `done` holds, since Home Assistant applies changes asynchronously.

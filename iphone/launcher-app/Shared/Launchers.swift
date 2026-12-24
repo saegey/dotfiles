@@ -13,6 +13,8 @@ struct Launcher: Codable, Identifiable, Hashable {
 enum Launchers {
     private struct File: Codable { let launchers: [Launcher] }
 
+    static let weightHealthLink = URL(string: "dotfiles-launchers://health/weight")!
+
     static func load() -> [Launcher] {
         guard let url = Bundle.main.url(forResource: "launchers", withExtension: "json"),
               let data = try? Data(contentsOf: url),
