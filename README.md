@@ -527,18 +527,21 @@ there is no tile in that direction. These shortcuts move between app windows;
 Command-Option-arrows still move between Herdr panes inside a Ghostty window.
 
 This config keeps the Option-based focus, movement, workspace, fullscreen,
-resize and layout shortcuts, 20-point inner gaps, 10-point outer gaps (56 at
-the top for SketchyBar), and Catppuccin borders. Dinky
-creates five native macOS Spaces for workspaces 1–5. Option-S cycles tiles
-and scrolling; Option-Comma cycles accordion orientation. Option-Shift-N moves the window to the next display
+resize and layout shortcuts, 20-point inner gaps, 10-point outer gaps (42 at
+the top for SketchyBar), and Catppuccin borders. Dinky 0.35 uses five virtual
+workspaces on a single native macOS desktop per display. When upgrading from
+native Spaces, gather existing windows onto that desktop in Mission Control;
+otherwise switching Dinky workspaces can leave windows on another native desktop.
+Option-S cycles dwindle and scrolling; Option-Comma cycles accordion orientation. Option-Shift-N moves the window to the next display
 and follows it. AeroSpace's Option-Shift-Tab command to move a whole workspace
 to another monitor has no binding here.
 
-Run `dinky doctor` to check the config and macOS settings. Turn off
-**Automatically rearrange Spaces based on most recent use** in System Settings
-→ Desktop & Dock → Mission Control so workspace numbers stay stable. Dinky
-also offers to turn off automatic Space switching when activating an app;
-that enables its faster Cmd-Tab Space switching.
+The `display-changed` hook waits two seconds after docking or undocking, then
+reloads Dinky and re-tiles the windows. This works around stale window/workspace
+state after display migration in Dinky 0.35. The hook also refreshes SketchyBar.
+
+Run `dinky doctor` to check the config and macOS permissions. Dinky's virtual
+workspace numbers are independent of native desktop ordering in Mission Control.
 
 Dinky's login startup is off during the trial. To return to AeroSpace, quit
 Dinky, run `open -a AeroSpace`, and restart JankyBorders if desired. AeroSpace's
@@ -594,7 +597,41 @@ information cannot provide track titles.
 Dinky's workspace, focus, startup and display hooks update the bar. A 30-second
 fallback refresh handles Dinky being stopped or relaunched. Keep **Displays
 have separate Spaces** enabled, and set the native menu bar to automatically
-hide so it can be revealed at the screen edge without overlapping SketchyBar.
+hide. [sketchybar-menubar](https://github.com/sahil30488/sketchybar-menubar)
+automatically hides SketchyBar while the native menu bar or its dropdowns are
+open, then restores it when they close. Install and start its login service with:
+
+```sh
+brew install sahil30488/tap/sketchybar-menubar
+brew services start sketchybar-menubar
+```
+
+On macOS 27, MenuBarAgent's invisible reveal strip can intercept clicks even
+with `topmost=on`. Until [SketchyBar PR #892](https://github.com/FelixKratz/SketchyBar/pull/892)
+is released, install the pinned fix separately with:
+
+```sh
+scripts/setup-sketchybar-menubar-fix --apply
+```
+
+This builds revision `527f407d40f3364366e34914a4b5a1950ace1feb`, stops the Homebrew
+SketchyBar service, and starts `local.dotfiles.sketchybar-menubar-fix` at login.
+The original Homebrew binary remains installed; CLI commands use the same running
+bar. The fix places SketchyBar above the reveal strip while native menus are hidden
+and lowers it when they appear. The helper handles hiding and restoring the bar;
+the config requests a visibility resync after each reload.
+
+To return to the Homebrew service after the fix ships upstream, run
+`scripts/setup-sketchybar-menubar-fix --restore --apply`.
+While using the local fix, restart it with
+`launchctl kickstart -k gui/$(id -u)/local.dotfiles.sketchybar-menubar-fix` instead
+of `brew services restart sketchybar`. Logs are in
+`~/.local/state/dotfiles/sketchybar-fix.*.log`.
+
+To disable automatic switching, run `brew services stop sketchybar-menubar`.
+The helper's log is at `$(brew --prefix)/var/log/sketchybar-menubar.log`.
+If the bar is ever left hidden, restore it with `sketchybar --bar hidden=off`.
+
 The Dinky config reserves 42 points at the top for the 30-point external bar.
 On notched laptop displays, the bar fits in the 32-point strip beside the
 camera housing. A continuous monochrome background extends to the screen edges,

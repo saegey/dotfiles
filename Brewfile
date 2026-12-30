@@ -9,6 +9,7 @@ tap 'henrygd/beszel', trusted: true
 tap 'mikker/tap', trusted: true
 tap 'modem-dev/tap', trusted: true
 tap 'nikitabobko/tap', trusted: true
+tap 'sahil30488/tap', trusted: true
 tap 'schpet/tap', trusted: true
 
 # install packages
@@ -16,6 +17,7 @@ brew 'coreutils'
 brew 'stow'
 brew 'starship'
 brew 'felixkratz/formulae/sketchybar'
+brew 'sahil30488/tap/sketchybar-menubar'
 brew 'media-control'
 brew 'switchaudio-osx'
 brew 'automake'
