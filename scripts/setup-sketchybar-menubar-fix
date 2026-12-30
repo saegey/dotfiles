@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Build SketchyBar's pinned macOS 27 click fix and run it as a user service."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import platform
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+# https://github.com/FelixKratz/SketchyBar/pull/892 (not merged as of 2026-12-28).
+REVISION = '527f407d40f3364366e34914a4b5a1950ace1feb'
+ARCHIVE_SHA256 = '58ced69b031f2e09dea398e296e625a662e1849374fcd2acf170964fa4ef3a43'
+URL = f'https://codeload.github.com/just-joshing/SketchyBar/tar.gz/{REVISION}'
+LABEL = 'local.dotfiles.sketchybar-menubar-fix'
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def stop_service(target):
+    exists = subprocess.run(['launchctl', 'print', target],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if exists.returncode == 0:
+        run('launchctl', 'bootout', target)
+
+
+def build(binary):
+    if binary.is_file():
+        run(str(binary), '--version')
+        return
+    with tempfile.TemporaryDirectory(prefix='sketchybar-pr892-') as directory:
+        root = Path(directory)
+        archive = root / 'source.tar.gz'
+        with urllib.request.urlopen(URL, timeout=60) as response:
+            archive.write_bytes(response.read())
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE_SHA256:
+            raise RuntimeError('Source archive checksum mismatch; nothing was installed')
+        run('/usr/bin/tar', '-xzf', str(archive), '-C', str(root))
+        source = root / ('SketchyBar-' + REVISION)
+        env = os.environ.copy()
+        for key in ('CFLAGS', 'CXXFLAGS', 'LDFLAGS'):
+            env.pop(key, None)
+        env['CC'] = '/usr/bin/clang'
+        target = 'arm64' if platform.machine() == 'arm64' else 'x86'
+        run('/usr/bin/make', target, cwd=source, env=env)
+        built = source / 'bin/sketchybar'
+        run('/usr/bin/codesign', '--force', '-s', '-', str(built))
+        run(str(built), '--version')
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(built, binary)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--restore', action='store_true', help='return to the Homebrew service')
+    args = parser.parse_args()
+    if sys.platform != 'darwin' or os.geteuid() == 0:
+        parser.error('Run as your regular macOS user')
+    brew = shutil.which('brew')
+    if not brew:
+        parser.error('Homebrew and its SketchyBar formula must be installed')
+    home = Path.home()
+    binary = home / '.local/libexec/sketchybar-pr892' / REVISION / 'sketchybar'
+    state = home / '.local/state/dotfiles'
+    agent = home / 'Library/LaunchAgents' / (LABEL + '.plist')
+    domain = f'gui/{os.getuid()}'
+    service = domain + '/' + LABEL
+    if args.restore:
+        print('Stop the local fix and restore the original Homebrew SketchyBar service.')
+    else:
+        print(f'Build SketchyBar PR #892 at {REVISION}.')
+        print(f'Run {binary} at login instead of the Homebrew service.')
+        print('The Homebrew binary stays installed for CLI commands and rollback.')
+    if not args.apply:
+        print('Preview only; rerun with --apply.')
+        return
+    if args.restore:
+        stop_service(service)
+        agent.unlink(missing_ok=True)
+        run(brew, 'services', 'start', 'felixkratz/formulae/sketchybar')
+        return
+    # Finish and verify the build before interrupting the running bar.
+    build(binary)
+    prefix = subprocess.check_output([brew, '--prefix'], text=True).strip()
+    config = {
+        'Label': LABEL,
+        'ProgramArguments': [str(binary)],
+        'EnvironmentVariables': {
+            'PATH': f'{prefix}/bin:{prefix}/sbin:/usr/bin:/bin:/usr/sbin:/sbin',
+            'LANG': 'en_US.UTF-8',
+        },
+        'RunAtLoad': True,
+        'KeepAlive': True,
+        'ProcessType': 'Interactive',
+        'StandardOutPath': str(state / 'sketchybar-fix.out.log'),
+        'StandardErrorPath': str(state / 'sketchybar-fix.err.log'),
+    }
+    if agent.exists():
+        old = plistlib.loads(agent.read_bytes())
+        if old.get('Label') != LABEL or old.get('ProgramArguments') != [str(binary)]:
+            raise RuntimeError(f'{agent} has a different configuration; review it first')
+    state.mkdir(parents=True, exist_ok=True)
+    agent.parent.mkdir(parents=True, exist_ok=True)
+    stop_service(service)
+    run(brew, 'services', 'stop', 'felixkratz/formulae/sketchybar')
+    agent.write_bytes(plistlib.dumps(config))
+    try:
+        run('launchctl', 'bootstrap', domain, str(agent))
+        run('launchctl', 'kickstart', service)
+        run('launchctl', 'print', service, stdout=subprocess.DEVNULL)
+    except subprocess.CalledProcessError:
+        stop_service(service)
+        agent.unlink(missing_ok=True)
+        run(brew, 'services', 'start', 'felixkratz/formulae/sketchybar')
+        raise
+    print(f'Installed. Logs: {state}/sketchybar-fix.*.log')
+    print('Rollback: scripts/setup-sketchybar-menubar-fix --restore --apply')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        print(f'setup-sketchybar-menubar-fix: {error}', file=sys.stderr)
+        sys.exit(1)

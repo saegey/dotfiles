@@ -10,7 +10,7 @@ sketchybar --bar position=top height=30 notch_display_height=32 \
   margin=0 y_offset=0 notch_offset=0 notch_width=220 \
   color="$PANEL" border_width=0 \
   corner_radius=0 blur_radius=0 shadow=off \
-  padding_left=0 padding_right=0 display=all topmost=off
+  padding_left=0 padding_right=0 display=all topmost=on
 
 sketchybar --default icon.drawing=off \
   label.font="Maple Mono NF:SemiBold:12.0" label.color="$TEXT" \
@@ -155,3 +155,8 @@ sketchybar --add item display_layout left \
 # Set display associations before plugin updates can make items visible.
 "$plugin_dir/display-layout.sh"
 sketchybar --update
+
+# The login service yields to native menus and restores the bar when they close.
+if command -v sketchybar-menubar >/dev/null 2>&1; then
+  sketchybar-menubar --resync
+fi

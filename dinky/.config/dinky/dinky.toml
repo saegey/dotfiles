@@ -39,7 +39,8 @@ gaps.outer.top = 10
 startup = ['exec-and-forget sketchybar --trigger dinky_workspace_change >/dev/null 2>&1']
 workspace-changed = ['exec-and-forget sketchybar --trigger dinky_workspace_change >/dev/null 2>&1']
 focus-changed = ['exec-and-forget sketchybar --trigger dinky_focus_change >/dev/null 2>&1']
-display-changed = ['exec-and-forget sketchybar --trigger dinky_workspace_change >/dev/null 2>&1']
+# Let macOS finish migrating windows before refreshing Dinky's workspace state.
+display-changed = ['exec-and-forget sleep 2; dinky reload-config && dinky retile; sketchybar --trigger dinky_workspace_change >/dev/null 2>&1']
 
 [borders]
 enabled = true
